@@ -57,3 +57,5 @@ Disegno in `design/calendario.png`. Seconda card con agenda e mese; eventi "una 
 - La durata si può scrivere al minuto (anche 2 o 13).
 - Limiti: al massimo 500 eventi singoli, fino a un anno avanti. Il massimo per gli utenti vale anche per eventi
   attaccati uno all'altro. Un oggetto sospeso non esegue nemmeno gli eventi singoli.
+- L'agenda elenca i prossimi 7 giorni **che hanno qualcosa**, con "Mostra altri"; niente selettore del giorno
+  (per quello c'è il mese) e niente passato.

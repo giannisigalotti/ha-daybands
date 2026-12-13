@@ -48,11 +48,11 @@ un ventilatore che deve essere **acceso** oppure **spento**. Per esempio: solo s
 - Se servono più condizioni, uniscile in un sensore di Home Assistant.
 
 ## La card Calendario
-`custom:daybands-calendar-card` mostra che cosa succede giorno per giorno: l'**agenda** dei prossimi sette giorni e il
-**mese**. Si aggiunge alla plancia come la card Day Bands (*Day Bands calendar*).
+`custom:daybands-calendar-card` mostra che cosa succede giorno per giorno: l'**agenda** dei prossimi sette giorni che
+hanno qualcosa (con "Mostra altri" per andare avanti) e il **mese**. Si aggiunge alla plancia come la card Day Bands (*Day Bands calendar*).
 
-- **Eventi di una volta:** su una data precisa, con inizio, durata, una nota e "Solo se". Passata la giornata si
-  cancellano da soli.
+- **Eventi di una volta:** su una data precisa, con inizio, durata, una nota e "Solo se". Quelli conclusi sono segnati
+  "fatto", si possono eliminare subito e a fine giornata si cancellano da soli.
 - **Salta questa volta:** toglie una sola ripetizione, o un evento. Lo possono fare tutti, si vede chi è stato e si
   può annullare. Se è in corso, l'oggetto si spegne.
 - **Chi può aggiungere** (menu ⋯, solo amministratore): scegli gli oggetti su cui anche gli altri utenti possono

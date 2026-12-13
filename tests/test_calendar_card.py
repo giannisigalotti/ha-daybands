@@ -20,7 +20,7 @@ globalThis.customElements = {
 require(process.argv[1]);
 require(process.argv[2]);
 setImmediate(() => {
-  const { monthCells, shiftMonth, daysNeeded, byDay, whenText, actionsFor, TEXTS } = registry["daybands-calendar-card"].logic;
+  const { monthCells, shiftMonth, daysNeeded, agendaDates, byDay, whenText, actionsFor, TEXTS } = registry["daybands-calendar-card"].logic;
   const zone = "Europe/Rome";
   const at = (start, end, more = {}) => ({ start, end, event_id: null, event: null, skipped_by: null, suspended: false, ...more });
   const night = at("2026-12-12T22:00:00+00:00", "2026-12-13T02:00:00+00:00");
@@ -35,14 +35,16 @@ setImmediate(() => {
   console.log(JSON.stringify({
     cells: [cells.length, cells[0], cells[cells.length - 1], monthCells("2027-02").length],
     months: [shiftMonth("2026-12", 1), shiftMonth("2026-01", -1)],
-    days: [daysNeeded("2026-12-13", null), daysNeeded("2026-12-13", "2026-12"), daysNeeded("2026-12-13", "2027-01")],
+    days: [daysNeeded("2026-12-13", null), daysNeeded("2026-12-13", "2027-01"), daysNeeded("2026-12-13", "2027-03"), daysNeeded("2026-12-13", null, true)],
+    agenda: [[2, false], [3, false], [4, false], [4, true]].map(([wanted, far]) => agendaDates(new Map([["a", []], ["b", []], ["c", []]]), wanted, far)),
+    nothing: agendaDates(new Map(), 7, false),
     byDay: [...byDay([night, morning, run], zone, "2026-12-13")].map(([d, l]) => [d, l.length]),
     when: [whenText(night, zone, TEXTS.it, "2026-12-13"), whenText(night, zone, TEXTS.it), whenText(morning, zone, TEXTS.it, "2026-12-13"), whenText(run, zone, TEXTS.it)],
     actions: [
       actionsFor(morning, anna, before), actionsFor(morning, admin, before),
       actionsFor(once, anna, before), actionsFor(once, bob, before), actionsFor(once, admin, before),
       actionsFor({ ...morning, skipped_by: "Anna" }, bob, before), actionsFor({ ...morning, suspended: true }, admin, before),
-      actionsFor(once, anna, Date.parse(once.end)), actionsFor(morning, admin, Date.parse(morning.end)),
+      actionsFor(once, anna, Date.parse(once.end)), actionsFor(once, bob, Date.parse(once.end)), actionsFor(morning, admin, Date.parse(morning.end)),
     ],
     same: JSON.stringify(Object.keys(TEXTS.en)) === JSON.stringify(Object.keys(TEXTS.it)),
   }));
@@ -73,7 +75,15 @@ def test_logic() -> None:
         28,
     ]
     assert out["months"] == ["2027-01", "2025-12"]
-    assert out["days"] == [7, 22, 50]
+    assert out["days"] == [60, 60, 113, 366]
+    # More can be asked for while something is left, or a longer look may find it.
+    assert [(a["dates"], a["more"]) for a in out["agenda"]] == [
+        (["a", "b"], True),
+        (["a", "b", "c"], True),
+        (["a", "b", "c"], True),
+        (["a", "b", "c"], False),
+    ]
+    assert out["nothing"] == {"dates": [], "more": False}
     # What runs since yesterday is shown under today.
     assert out["byDay"] == [["2026-12-13", 2], ["2026-12-14", 1]]
     assert out["when"] == [
@@ -90,6 +100,7 @@ def test_logic() -> None:
         ["skip", "edit", "delete"],
         ["unskip"],
         ["program"],
+        ["delete"],
         [],
         ["program"],
     ]

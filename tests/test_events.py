@@ -142,3 +142,26 @@ async def test_users_only_where_allowed(house: House) -> None:
     await save(once("09:00", 500), ADMIN, event_id)
     assert house.engine.events[event_id]["user_name"] == "Anna"
     await house.engine.async_delete_event(event_id, ANNA)
+
+
+async def test_event_until_the_sun(house: House) -> None:
+    await house.start()
+    night = once("22:00", 0, until={"mode": "sunrise"})
+    await house.engine.async_save_event(night, ADMIN)
+    (only,) = house.engine.agenda(2)
+    assert only["end"] > only["start"]
+    assert only["event"]["until"] == {"mode": "sunrise", "offset": 0}
+    # The sunset of that day is already behind.
+    with pytest.raises(Refused, match="no_end"):
+        await house.engine.async_save_event(
+            once("23:00", 0, until={"mode": "sunset"}), ADMIN
+        )
+
+
+async def test_length_until_the_sun_counts_for_the_limit(house: House) -> None:
+    await house.start()
+    await house.engine.async_set_allowed({LAMP: 60})
+    with pytest.raises(Refused, match="too_long"):
+        await house.engine.async_save_event(
+            once("22:00", 0, until={"mode": "sunrise"}), ANNA
+        )

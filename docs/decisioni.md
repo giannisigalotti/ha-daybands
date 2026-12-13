@@ -59,3 +59,11 @@ Disegno in `design/calendario.png`. Seconda card con agenda e mese; eventi "una 
   attaccati uno all'altro. Un oggetto sospeso non esegue nemmeno gli eventi singoli.
 - Al posto dell'agenda (lista di più giorni) c'è la vista **Giorno**: un giorno alla volta, frecce avanti e indietro
   fino a oggi, "Prossimo" nei giorni vuoti. Niente passato.
+
+## Fine all'alba o al tramonto (13/12/2026)
+La fascia finisce dopo una durata, oppure con il sole, con anticipo o ritardo (fino a 12 ore), sia nei programmi
+settimanali sia negli eventi di una volta (che ora possono anche iniziare con il sole).
+- "Fino all'alba": la prima alba dopo l'inizio, anche del giorno dopo.
+- "Fino al tramonto": quello dello stesso giorno; se all'inizio è già passato, la fascia quel giorno non parte.
+- Il limite di durata degli utenti normali si controlla sui minuti effettivi di quel giorno.
+- Nella copia in sequenza una fascia che finisce con il sole non viene spostata: non ha una durata.

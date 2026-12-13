@@ -16,7 +16,7 @@ globalThis.HTMLElement = class {};
 globalThis.window = globalThis;
 globalThis.customElements = { define: (name, cls) => (registry[name] = cls) };
 require(process.argv[1]);
-const { copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, typedDuration, conditions, conditionText, TEXTS } = registry["daybands-card"].logic;
+const { endOn, setEnd, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, typedDuration, conditions, conditionText, TEXTS } = registry["daybands-card"].logic;
 const day = (...on) => [0, 1, 2, 3, 4, 5, 6].map((d) => on.includes(d));
 const band = { kind: "band", mode: "time", start: 1380, duration: 120, days: day(4) };
 const sunset = { kind: "band", mode: "sunset", start: -20, duration: 300, days: day(0) };
@@ -47,7 +47,18 @@ const names = () => "Pioggia";
 const skipped = (state) =>
   statusText({ status: "skipped", skipped: { at: "2026-12-13T06:00:00+00:00", entity_id: "binary_sensor.rain", state } }, "Europe/Rome", TEXTS.it, new Date(), names);
 const sensors = { states: { "binary_sensor.rain": { attributes: {} }, "switch.a": { attributes: {} }, "light.me": { attributes: {} }, "sensor.x": { attributes: {} } } };
+const night = { ...band, start: 1320, duration: 0, until: { mode: "sunrise", offset: 15 }, days: day(0) };
+const dusk = { ...band, start: 540, duration: 0, until: { mode: "sunset", offset: -30 }, days: day(0) };
+const late2 = { ...dusk, start: 1200 };
+const changed = newItem("light");
+setEnd(changed, "sunset");
+const withSun = structuredClone(changed);
+setEnd(changed, "duration");
 console.log(JSON.stringify({
+  ends: [endOn(night, 0, sun), endOn({ ...night, start: 300 }, 0, sun), endOn(dusk, 0, sun), endOn(late2, 0, sun)],
+  untilMarks: [marksOf([night], 0, sun), marksOf([night], 1, sun), marksOf([late2], 0, sun)].map((l) => l.map((m) => [m.from, m.to])),
+  untilWords: [summary(night, TEXTS.it), text([dusk], 0), text([night], 1), summary(dusk, TEXTS.en)],
+  setEnd: [withSun.until, withSun.duration, "until" in changed, changed.duration],
   condition: [conditionText(dry, TEXTS.it, names), conditionText(band, TEXTS.it, names), skipped("on"), skipped("unavailable"),
     copyItems([dry], 0, true)[0].only_if, conditions(sensors, "light.me", "")],
   friday: marksOf([band], 4).map((m) => [m.from, m.to]),
@@ -91,6 +102,17 @@ def test_logic() -> None:
         {"entity_id": "binary_sensor.rain", "state": "off"},
         ["binary_sensor.rain", "switch.a"],
     ]
+    # Until sunrise at 06:00 plus 15: the next morning, or this one if it is ahead.
+    # Until sunset at 18:00 minus 30: the same day, or not at all.
+    assert out["ends"] == [1815, 375, 1050, None]
+    assert out["untilMarks"] == [[[1320, 1440]], [[0, 375]], []]
+    assert out["untilWords"] == [
+        "22:00 · fino all'alba +15′",
+        ["09:00 fino al tramonto −30′"],
+        ["fino alle 06:15"],
+        "09:00 · until sunset −30′",
+    ]
+    assert out["setEnd"] == [{"mode": "sunset", "offset": 0}, 0, False, 60]
     assert out["friday"] == [[1380, 1440]]
     assert out["saturday"] == [[0, 60]]
     assert out["texts"] == [

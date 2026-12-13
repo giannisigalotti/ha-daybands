@@ -34,7 +34,6 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
-import voluptuous as vol
 
 from .const import (
     DOMAIN,
@@ -296,7 +295,8 @@ class Engine:
         entity_id = event["entity_id"]
         now = dt_util.utcnow()
         if (occurrence := event_occurrence(self.hass, "new", event)) is None:
-            raise vol.Invalid("there is no sunrise or sunset on that day")
+            # No such sunrise or sunset, or the end comes before the start.
+            raise Refused("no_end" if "until" in event else "no_sun")
         if max(occurrence.start, occurrence.end) <= now:
             raise Refused("past")
         today = dt_util.now().date()

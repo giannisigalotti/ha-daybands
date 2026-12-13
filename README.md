@@ -50,6 +50,7 @@ has to be **on** or **off**. For example: only if *Rain* is off, only if *Workda
 `custom:daybands-calendar-card` shows what happens day by day: one **day** at a time, with arrows to go forward and
 back to today, and the **month**. Add it to a dashboard like the Day Bands card (*Day Bands calendar*).
 
+- **Sunrise and sunset:** the start and the end of an event can follow the sun, earlier or later.
 - **Repeat every week** (administrators only): from "+ Add", opens the weekly schedule of the object.
 - **One-off events:** on a date, with start, duration, a note and "Only if". Finished ones are marked "done", can be deleted right away and are removed once their day is over.
 - **Skip this time:** leaves out a single repetition, or an event. Everybody may do it, it shows who did, and it can be

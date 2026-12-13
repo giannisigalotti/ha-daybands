@@ -30,6 +30,10 @@ def _check_item(item: dict[str, Any]) -> dict[str, Any]:
         raise vol.Invalid("start must be an offset of at most 12 hours")
     if item["kind"] == "run":
         item["duration"] = 0
+        item.pop("until", None)
+    elif "until" in item:
+        # It ends with the sun: there is no duration to keep.
+        item["duration"] = 0
     elif not item["duration"]:
         raise vol.Invalid("a band needs a duration")
     return item
@@ -47,6 +51,15 @@ CONDITION_SCHEMA = vol.Schema(
     {
         vol.Required("entity_id"): _condition_entity,
         vol.Required("state"): vol.In(("on", "off")),
+    }
+)
+
+
+# A band may end with the sun instead of lasting a given time.
+UNTIL_SCHEMA = vol.Schema(
+    {
+        vol.Required("mode"): vol.In(("sunrise", "sunset")),
+        vol.Optional("offset", default=0): vol.All(int, vol.Range(min=-720, max=720)),
     }
 )
 
@@ -70,6 +83,7 @@ EVENT_SCHEMA = vol.All(
             vol.Optional("duration", default=0): vol.All(
                 int, vol.Range(min=0, max=1440)
             ),
+            vol.Optional("until"): UNTIL_SCHEMA,
             vol.Optional("only_if"): CONDITION_SCHEMA,
             vol.Optional("note", default=""): vol.All(str, vol.Length(max=60)),
         }
@@ -86,6 +100,7 @@ ITEM_SCHEMA = vol.All(
                 int, vol.Range(min=0, max=1440)
             ),
             vol.Required("days"): vol.All([bool], vol.Length(min=7, max=7)),
+            vol.Optional("until"): UNTIL_SCHEMA,
             # The item applies only if, when it starts, this is true.
             vol.Optional("only_if"): CONDITION_SCHEMA,
         }
@@ -164,6 +179,24 @@ def _start_of(hass: HomeAssistant, item: dict[str, Any], day: date) -> datetime 
     return None if event is None else event + timedelta(minutes=item["start"])
 
 
+def _end_of(
+    hass: HomeAssistant, item: dict[str, Any], day: date, start: datetime
+) -> datetime | None:
+    """UTC end of an item that starts on a local day, or None if it cannot.
+
+    Until sunrise is the first one after the start, whatever the day. Until
+    sunset is that of the same day: if it has passed, the item does not apply,
+    or a band from the evening would last until the next one.
+    """
+    if not (until := item.get("until")):
+        return start + timedelta(minutes=item["duration"])
+    for ahead in range(2 if until["mode"] == "sunrise" else 1):
+        event = get_astral_event_date(hass, until["mode"], day + timedelta(days=ahead))
+        if event and (end := event + timedelta(minutes=until["offset"])) > start:
+            return end
+    return None
+
+
 def occurrences(
     hass: HomeAssistant, program: dict[str, Any] | None, now: datetime
 ) -> Iterator[Occurrence]:
@@ -192,13 +225,16 @@ def _occurrence(
 ) -> Occurrence | None:
     if (start := _start_of(hass, item, day)) is None:
         return None
+    if (end := _end_of(hass, item, day, start)) is None:
+        return None
     key = f"{item['mode']}:{item['start']}:{item['duration']}"
+    if until := item.get("until"):
+        key += f":until={until['mode']}{until['offset']}"
     if event_id:
         key = f"once:{event_id}:{key}"
     # A different condition makes a different item: it is checked anew.
     if only_if := item.get("only_if"):
         key += f":{only_if['entity_id']}={only_if['state']}"
-    end = start + timedelta(minutes=item["duration"])
     return Occurrence(f"{key}@{day}", start, end, only_if, event_id)
 
 

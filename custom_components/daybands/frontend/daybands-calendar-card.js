@@ -62,6 +62,8 @@ const TEXTS = {
     search: "Search in Home Assistant…",
     errors: {
       past: "That moment has already passed.",
+      no_end: "On that day sunset has already passed at the start.",
+      no_sun: "There is no sunrise or sunset on that day.",
       too_far: "Too far ahead: one year at most.",
       too_many: "There are too many events already.",
       not_allowed: "You may not add events on this object.",
@@ -131,6 +133,8 @@ const TEXTS = {
     search: "Cerca in Home Assistant…",
     errors: {
       past: "Quel momento è già passato.",
+      no_end: "Quel giorno all'ora di inizio il tramonto è già passato.",
+      no_sun: "Quel giorno non ci sono alba o tramonto.",
       too_far: "Troppo avanti: al massimo un anno.",
       too_many: "Ci sono già troppi eventi.",
       not_allowed: "Su questo oggetto non puoi aggiungere eventi.",
@@ -557,7 +561,7 @@ const define = (shared) => {
       const soon = Math.min(Math.ceil((now.minutes + 1) / 15) * 15, DAY - 1);
       const choices = this._choices("");
       const entity = choices.length === 1 ? choices[0] : null;
-      const page = { type: "form", event_id: null, entity, date: date || now.date, other: false, start: soon, duration: 60, note: "", only_if: null, search: "" };
+      const page = { type: "form", event_id: null, entity, date: date || now.date, other: false, mode: "time", start: soon, offset: 0, until: null, showSun: false, duration: 60, note: "", only_if: null, search: "" };
       this._fit(page);
       return page;
     }
@@ -571,7 +575,11 @@ const define = (shared) => {
         entity: event.entity_id,
         date: event.date,
         other: true,
+        mode: event.mode,
         start: start.minutes,
+        offset: event.mode === "time" ? 0 : event.start,
+        until: event.until ? { ...event.until } : null,
+        showSun: false,
         duration: event.duration || 60,
         note: event.note || "",
         only_if: event.only_if ? { ...event.only_if } : null,
@@ -607,6 +615,57 @@ const define = (shared) => {
           })
           .join("") + (found.length > limit ? `<div class="hint">${escapeHtml(base.editor.more)}</div>` : "")
       );
+    }
+
+    get _sunny() {
+      const page = this._page;
+      return page.mode !== "time" || Boolean(page.until) || page.showSun;
+    }
+
+    _choiceHtml(act, values, chosen) {
+      return `<div class="choice">${values
+        .map(([value, label]) => `<button data-act="${act}" data-value="${value}" aria-pressed="${value === chosen}">${escapeHtml(label)}</button>`)
+        .join("")}</div>`;
+    }
+
+    _offsetHtml(label, act, minutes) {
+      return `<div class="bar"><span class="label">${escapeHtml(label)}</span><span class="stepper">
+        <button data-act="${act}" data-value="-1">−</button><span class="value">${minutes > 0 ? "+" : ""}${minutes}</span>
+        <button data-act="${act}" data-value="1">+</button></span></div>`;
+    }
+
+    // A time of day, or sunrise or sunset with an offset.
+    _startHtml() {
+      const base = textsOf(this._hass);
+      const e = base.edit;
+      const page = this._page;
+      const modes = this._sunny
+        ? `<div class="label">${escapeHtml(e.start)}</div>${this._choiceHtml("start-mode", [["time", e.modeTime], ["sunrise", capital(base.sunrise)], ["sunset", capital(base.sunset)]], page.mode)}`
+        : "";
+      const value =
+        page.mode === "time"
+          ? `<label class="bar"><span class="label">${escapeHtml(this._sunny ? e.time : e.start)}</span><input id="start" type="time" value="${clock(page.start)}"></label>`
+          : this._offsetHtml(e.offset, "start-offset", page.offset);
+      return `${modes}${value}`;
+    }
+
+    // How long, or until when. A button shows the choices with the sun.
+    _endHtml(longest) {
+      const t = textsFor(this._hass);
+      const base = textsOf(this._hass);
+      const e = base.edit;
+      const page = this._page;
+      const ends = this._sunny
+        ? `<div class="label">${escapeHtml(e.end)}</div>${this._choiceHtml("end", [["duration", e.endDuration], ["sunrise", capital(base.sunrise)], ["sunset", capital(base.sunset)]], page.until?.mode || "duration")}`
+        : "";
+      const value = page.until
+        ? `${this._offsetHtml(e.endOffset, "end-offset", page.until.offset)}<div class="hint">${escapeHtml(e.untilHint[page.until.mode])}</div>`
+        : `<div class="bar"><span class="label">${escapeHtml(t.duration)}</span><span class="stepper">
+            <button data-act="duration" data-value="-1">−</button>
+            <input id="duration" class="minutes" type="number" inputmode="numeric" min="1" max="${longest}" value="${page.duration}" aria-label="${escapeHtml(t.duration)}">
+            <span class="label">${escapeHtml(t.minutes)}</span><button data-act="duration" data-value="1">+</button></span></div>`;
+      const limit = longest < DAY ? `<div class="hint">${escapeHtml(t.longest(this._stateName(page.entity), length(longest)))}</div>` : "";
+      return `${ends}${value}${limit}`;
     }
 
     _formHtml() {
@@ -649,16 +708,9 @@ const define = (shared) => {
         ${page.weekly ? `<div class="hint">${escapeHtml(t.repeatHint)}</div>` : `<div class="label">${escapeHtml(t.when)}</div>
         <div class="choice when">${dates}<button data-act="other-date" aria-pressed="${!isQuick}">${escapeHtml(t.date)}</button></div>
         ${isQuick ? "" : `<input id="date" class="field" type="date" min="${today}" value="${page.date}" aria-label="${escapeHtml(t.when)}">`}
-        <label class="bar"><span class="label">${escapeHtml(t.start)}</span><input id="start" type="time" value="${clock(page.start)}"></label>
-        ${
-          run
-            ? ""
-            : `<div class="bar"><span class="label">${escapeHtml(t.duration)}</span><span class="stepper">
-              <button data-act="duration" data-value="-1">−</button>
-              <input id="duration" class="minutes" type="number" inputmode="numeric" min="1" max="${longest}" value="${page.duration}" aria-label="${escapeHtml(t.duration)}">
-              <span class="label">${escapeHtml(t.minutes)}</span><button data-act="duration" data-value="1">+</button></span></div>
-              ${longest < DAY ? `<div class="hint">${escapeHtml(t.longest(this._stateName(page.entity), length(longest)))}</div>` : ""}`
-        }
+        ${this._startHtml()}
+        ${run ? "" : this._endHtml(longest)}
+        ${this._sunny ? "" : `<button class="link" data-act="sun">${escapeHtml(base.edit.sunModes)}</button>`}
         <label class="bar"><span class="label">${escapeHtml(t.note)}</span>
           <input id="note" class="text" type="text" maxlength="60" placeholder="${escapeHtml(t.optional)}" value="${escapeHtml(page.note)}"></label>
         ${condition}
@@ -668,8 +720,12 @@ const define = (shared) => {
     }
 
     _eventOf(page) {
-      const event = { entity_id: page.entity, date: page.date, mode: "time", start: page.start, note: page.note.trim() };
-      if (!RUN_DOMAINS.includes(page.entity.split(".")[0])) event.duration = page.duration;
+      const start = page.mode === "time" ? page.start : page.offset;
+      const event = { entity_id: page.entity, date: page.date, mode: page.mode, start, note: page.note.trim() };
+      if (!RUN_DOMAINS.includes(page.entity.split(".")[0])) {
+        if (page.until) event.until = page.until;
+        else event.duration = page.duration;
+      }
       if (page.only_if) event.only_if = page.only_if;
       return event;
     }
@@ -802,6 +858,11 @@ const define = (shared) => {
         page.date = value;
         page.other = false;
       } else if (act === "other-date") page.other = true;
+      else if (act === "sun") page.showSun = true;
+      else if (act === "start-mode") page.mode = value;
+      else if (act === "start-offset") page.offset = Math.max(-720, Math.min(720, page.offset + 5 * Number(value)));
+      else if (act === "end") page.until = value === "duration" ? null : { mode: value, offset: page.until?.offset || 0 };
+      else if (act === "end-offset") page.until.offset = Math.max(-720, Math.min(720, page.until.offset + 5 * Number(value)));
       else if (act === "duration") page.duration = Math.min(stepDuration(page.duration, value > 0), this._longest(page.entity));
       else if (act === "cond-open") this._page = { type: "condition", form: page, search: "" };
       else if (act === "cond-back") this._page = page.form;

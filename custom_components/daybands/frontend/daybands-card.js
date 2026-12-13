@@ -64,6 +64,16 @@ const TEXTS = {
       start: "Start",
       time: "Time",
       offset: "Offset, minutes",
+      end: "End",
+      endDuration: "Duration",
+      endOffset: "End offset, minutes",
+      until: { sunrise: "until sunrise", sunset: "until sunset" },
+      untilHint: {
+        sunrise: "It is the first sunrise after the start, also on the next day.",
+        sunset: "It is the sunset of the same day: on the days it has passed at the start, the band does not run.",
+      },
+      endsToday: (from, to, time) => `Today: ${from} – ${to}, ${time}.`,
+      notToday: "Today it does not run: at that time sunset has passed.",
       duration: "Duration",
       minutes: "min",
       modeTime: "Time",
@@ -214,6 +224,16 @@ const TEXTS = {
       start: "Inizio",
       time: "Ora",
       offset: "Scarto, minuti",
+      end: "Fine",
+      endDuration: "Durata",
+      endOffset: "Scarto della fine, minuti",
+      until: { sunrise: "fino all'alba", sunset: "fino al tramonto" },
+      untilHint: {
+        sunrise: "È la prima alba dopo l'inizio, anche se è il giorno dopo.",
+        sunset: "È il tramonto dello stesso giorno: nei giorni in cui all'inizio è già passato, la fascia non parte.",
+      },
+      endsToday: (from, to, time) => `Oggi: ${from} – ${to}, ${time}.`,
+      notToday: "Oggi non parte: a quell'ora il tramonto è già passato.",
       duration: "Durata",
       minutes: "min",
       modeTime: "Ora",
@@ -359,6 +379,31 @@ const timeOn = (item, day, sun) => {
   return (((event + item.start) % DAY) + DAY) % DAY;
 };
 
+// End of a band that starts on a weekday, in minutes from the start of that day
+// (so more than a day if it crosses midnight). Null if it is not known, or if
+// sunset has passed already and the band does not run.
+const endOn = (item, day, sun) => {
+  const from = timeOn(item, day, sun);
+  if (from === null) return null;
+  if (!item.until) return from + item.duration;
+  const { mode, offset } = item.until;
+  for (const ahead of mode === "sunrise" ? [0, 1] : [0]) {
+    const event = sun?.[(day + ahead) % 7]?.[mode];
+    if (event === null || event === undefined) return null;
+    const end = ahead * DAY + event + offset;
+    if (end > from) return end;
+  }
+  return null;
+};
+
+// The days on which an item does not run because its end comes first.
+const neverRuns = (item, day, sun) => {
+  if (item.until?.mode !== "sunset") return false;
+  const from = timeOn(item, day, sun);
+  const sunset = sun?.[day]?.sunset;
+  return from !== null && typeof sunset === "number" && sunset + item.until.offset <= from;
+};
+
 // What one object does on a weekday: bands (minutes from..to) and runs.
 const marksOf = (items, day, sun) => {
   const marks = [];
@@ -366,15 +411,13 @@ const marksOf = (items, day, sun) => {
   for (const item of items) {
     // A band started the day before may still be running after midnight.
     if (item.kind === "band" && item.days[previous]) {
-      const start = timeOn(item, previous, sun);
-      if (start !== null && start + item.duration > DAY) {
-        marks.push({ item, from: 0, to: start + item.duration - DAY, spill: true });
-      }
+      const end = endOn(item, previous, sun);
+      if (end !== null && end > DAY) marks.push({ item, from: 0, to: end - DAY, spill: true });
     }
-    if (item.days[day]) {
+    if (item.days[day] && !neverRuns(item, day, sun)) {
       const from = timeOn(item, day, sun);
-      const to = from === null || item.kind !== "band" ? null : Math.min(from + item.duration, DAY);
-      marks.push({ item, from, to });
+      const end = item.kind === "band" ? endOn(item, day, sun) : null;
+      marks.push({ item, from, to: end === null ? null : Math.min(end, DAY) });
     }
   }
   return marks.sort((a, b) => (a.from ?? DAY) - (b.from ?? DAY));
@@ -409,9 +452,9 @@ const weekRows = (items, sun, today, t) => {
       marks
         .map(({ item, from, to, spill }) =>
           JSON.stringify(
-            item.mode === "time"
+            item.mode === "time" && !item.until
               ? [from, to, item.kind]
-              : [item.mode, item.start, item.duration, item.kind, Boolean(spill)],
+              : [item.mode, item.start, item.duration, item.kind, Boolean(spill), item.until],
           ),
         )
         .sort(),
@@ -429,6 +472,11 @@ const weekRows = (items, sun, today, t) => {
   }));
 };
 
+const signed = (minutes) => (minutes ? ` ${minutes < 0 ? "−" : "+"}${length(Math.abs(minutes))}` : "");
+
+// "until sunrise +15′".
+const untilText = (item, t) => `${t.edit.until[item.until.mode]}${signed(item.until.offset)}`;
+
 const describe = (mark, t) => {
   const { item } = mark;
   if (mark.spill) return `${t.until} ${clock(mark.to)}`;
@@ -438,6 +486,7 @@ const describe = (mark, t) => {
     const offset = item.start ? ` ${sign}${length(Math.abs(item.start))}` : "";
     when = `${t[item.mode]}${offset}`;
   }
+  if (item.until) return `${when} ${untilText(item, t)}`;
   if (item.kind === "band") return `${when} ${t.for} ${length(item.duration)}`;
   return item.mode === "time" ? `${t.runs} ${when}` : when;
 };
@@ -492,7 +541,7 @@ const track = (marks, now) => {
   const shapes = marks
     .filter((mark) => mark.from !== null)
     .map((mark) =>
-      mark.item.kind === "band"
+      mark.item.kind === "band" && mark.to !== null
         ? `<i class="band" style="left:${percent(mark.from)};width:${percent(mark.to - mark.from)}"></i>`
         : `<i class="dot" style="left:${percent(mark.from)}"></i>`,
     )
@@ -537,6 +586,17 @@ const setMode = (item, mode) => {
   item.mode = mode;
 };
 
+// A band lasts a given time ("duration"), or ends with the sun.
+const setEnd = (item, value) => {
+  if (value === "duration") {
+    delete item.until;
+    item.duration ||= 60;
+  } else {
+    item.until = { mode: value, offset: item.until?.offset || 0 };
+    item.duration = 0;
+  }
+};
+
 // The days of an item in words.
 const daysText = (days, t) => {
   if (days.every(Boolean)) return t.everyDay;
@@ -553,6 +613,7 @@ const summary = (item, t) => {
     const offset = item.start ? ` ${item.start < 0 ? "−" : "+"}${length(Math.abs(item.start))}` : "";
     when = `${capital(t[item.mode])}${offset}`;
   }
+  if (item.until) return `${when} · ${untilText(item, t)}`;
   if (item.kind === "band") return `${when} · ${length(item.duration)}`;
   return item.mode === "time" ? `${capital(t.runs)} ${when}` : when;
 };
@@ -572,7 +633,8 @@ const kindOf = (entity) => (RUN_DOMAINS.includes(domainOf(entity)) ? "run" : "ba
 const copyItems = (items, position, sequence) =>
   items.map((original) => {
     const item = structuredClone(original);
-    if (!sequence || item.kind !== "band") return item;
+    // A band that ends with the sun has no length to shift the next one by.
+    if (!sequence || item.kind !== "band" || item.until) return item;
     item.start += (position + 1) * item.duration;
     if (item.mode === "time") {
       // Pushed past midnight: it happens on the following days.
@@ -588,7 +650,7 @@ const overlapping = (lists) => {
   const busy = [];
   return lists.some((items, object) =>
     items
-      .filter((i) => i.kind === "band" && i.mode === "time")
+      .filter((i) => i.kind === "band" && i.mode === "time" && !i.until)
       .some((item) =>
         item.days.some((on, day) => {
           // With no day chosen, compare the times as if they were on the same one.
@@ -980,6 +1042,16 @@ class DayBandsCard extends HTMLElement {
     if (this._draft === draft) this._render();
   }
 
+  // What a band that ends with the sun comes to today.
+  _endToday(item, t) {
+    const today = nowIn(this._hass.config.time_zone).day;
+    const from = timeOn(item, today, this._data.sun);
+    if (from === null) return "";
+    const end = endOn(item, today, this._data.sun);
+    if (end === null) return neverRuns(item, today, this._data.sun) ? t.edit.notToday : "";
+    return t.edit.endsToday(clock(from), clock(end % DAY), length(end - from));
+  }
+
   _itemHtml(item, index) {
     const t = textsOf(this._hass);
     const e = t.edit;
@@ -996,15 +1068,15 @@ class DayBandsCard extends HTMLElement {
       } ${extra} ${off}>${escapeHtml(label)}</button>`;
     const stepper = (label, act, value) => `<div class="bar"><span class="label">${escapeHtml(label)}</span>
       <span class="stepper">${button(act, -1, null, "−")}<span class="value">${escapeHtml(value)}</span>${button(act, 1, null, "+")}</span></div>`;
-    const sunny = item.mode !== "time" || draft.showModes;
+    const sunny = item.mode !== "time" || Boolean(item.until) || draft.showModes;
     const modes = sunny
-      ? `<div class="choice">${["time", "sunrise", "sunset"]
+      ? `<div class="label">${escapeHtml(e.start)}</div><div class="choice">${["time", "sunrise", "sunset"]
           .map((mode) => button("mode", mode, item.mode === mode, mode === "time" ? e.modeTime : capital(t[mode])))
           .join("")}</div>`
       : "";
     const start =
       item.mode === "time"
-        ? `<label class="bar"><span class="label">${escapeHtml(item.kind === "band" ? e.start : e.time)}</span>
+        ? `<label class="bar"><span class="label">${escapeHtml(item.kind === "band" && !sunny ? e.start : e.time)}</span>
             <input type="time" data-item="${index}" value="${clock(item.start)}" ${off}></label>`
         : stepper(e.offset, "offset", `${item.start > 0 ? "+" : ""}${item.start}`);
     return `<div class="box">
@@ -1013,7 +1085,16 @@ class DayBandsCard extends HTMLElement {
       ${modes}
       ${start}
       ${
-        item.kind === "band"
+        item.kind === "band" && sunny
+          ? `<div class="label">${escapeHtml(e.end)}</div><div class="choice">${["duration", "sunrise", "sunset"]
+              .map((end) => button("end", end, (item.until?.mode || "duration") === end, end === "duration" ? e.endDuration : capital(t[end])))
+              .join("")}</div>`
+          : ""
+      }
+      ${item.until ? stepper(e.endOffset, "end-offset", `${item.until.offset > 0 ? "+" : ""}${item.until.offset}`) : ""}
+      ${item.until ? `<div class="hint">${escapeHtml(e.untilHint[item.until.mode])}</div><div class="hint end-today">${escapeHtml(this._endToday(item, t))}</div>` : ""}
+      ${
+        item.kind === "band" && !item.until
           ? `<div class="bar"><span class="label">${escapeHtml(e.duration)}</span>
               <span class="stepper">${button("duration", -1, null, "−")}<input class="minutes" type="number" inputmode="numeric" min="1" max="${DAY}"
                 data-item="${index}" value="${item.duration}" aria-label="${escapeHtml(e.duration)}" ${off}><span class="label">${escapeHtml(e.minutes)}</span>${button("duration", 1, null, "+")}</span></div>`
@@ -1227,7 +1308,9 @@ class DayBandsCard extends HTMLElement {
         const marks = list.flatMap((item) => {
           const from = timeOn(item, today, this._data.sun);
           if (from === null) return [];
-          return [{ item, from, to: item.kind === "band" ? Math.min(from + item.duration, DAY) : null }];
+          if (neverRuns(item, today, this._data.sun)) return [];
+          const end = item.kind === "band" ? endOn(item, today, this._data.sun) : null;
+          return [{ item, from, to: end === null ? null : Math.min(end, DAY) }];
         });
         return `<div class="preview" style="--object:${source.color}"><span class="who">${escapeHtml(names[i])}</span>${track(marks, null)}</div>`;
       })
@@ -1479,6 +1562,8 @@ class DayBandsCard extends HTMLElement {
       else if (act === "duration") item.duration = stepDuration(item.duration, value > 0);
       else if (act === "offset") item.start = Math.max(-720, Math.min(720, item.start + 5 * Number(value)));
       else if (act === "mode") setMode(item, value);
+      else if (act === "end") setEnd(item, value);
+      else if (act === "end-offset") item.until.offset = Math.max(-720, Math.min(720, item.until.offset + 5 * Number(value)));
       else if (act === "cond-state") item.only_if.state = value;
       else if (act === "cond-remove") delete item.only_if;
       this._changed();
@@ -1513,6 +1598,8 @@ class DayBandsCard extends HTMLElement {
     // No full redraw: it would close the picker.
     this.shadowRoot.querySelector(".foot").hidden = false;
     this.shadowRoot.querySelector(".summary").textContent = summary(item, textsOf(this._hass));
+    const today = this.shadowRoot.querySelector(".end-today");
+    if (today) today.textContent = this._endToday(item, textsOf(this._hass));
   }
 
   _render() {
@@ -1806,4 +1893,4 @@ window.customCards.push({
 });
 
 // Pure functions, for the tests.
-DayBandsCard.logic = { typedDuration, conditions, conditionText, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS };
+DayBandsCard.logic = { endOn, neverRuns, setEnd, typedDuration, conditions, conditionText, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS };

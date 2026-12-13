@@ -1,0 +1,113 @@
+"""The pure functions of the card, run with node."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
+
+CARD = (
+    Path(__file__).parents[1] / "custom_components/daybands/frontend/daybands-card.js"
+)
+HARNESS = """
+const registry = {};
+globalThis.HTMLElement = class {};
+globalThis.window = globalThis;
+globalThis.customElements = { define: (name, cls) => (registry[name] = cls) };
+require(process.argv[1]);
+const { copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS } = registry["daybands-card"].logic;
+const day = (...on) => [0, 1, 2, 3, 4, 5, 6].map((d) => on.includes(d));
+const band = { kind: "band", mode: "time", start: 1380, duration: 120, days: day(4) };
+const sunset = { kind: "band", mode: "sunset", start: -20, duration: 300, days: day(0) };
+const run = { kind: "run", mode: "time", start: 1380, duration: 0, days: day(0) };
+const sun = Array(7).fill({ sunrise: 360, sunset: 1080 });
+const text = (items, d) => marksOf(items, d, sun).map((m) => describe(m, TEXTS.it));
+const retro = [{ ...band, start: 620, duration: 5, days: day(0) }];
+const second = copyItems(retro, 1, true);
+const late = copyItems([band], 0, true)[0];
+const moved = newItem("light");
+setMode(moved, "sunset");
+const offset = moved.start;
+setMode(moved, "time");
+const hand = (resumes) =>
+  statusText({ status: "hand", resumes }, "Europe/Rome", TEXTS.it, new Date("2026-12-13T08:00:00Z"));
+const hass = {
+  states: {
+    "light.b": { attributes: { friendly_name: "Beta" } },
+    "light.a": { attributes: { friendly_name: "Alfa" } },
+    "switch.hidden": { attributes: {} },
+    "script.a": { attributes: { friendly_name: "Aaa" } },
+    "sensor.x": { attributes: {} },
+  },
+  entities: { "switch.hidden": { hidden: true } },
+};
+console.log(JSON.stringify({
+  friday: marksOf([band], 4).map((m) => [m.from, m.to]),
+  saturday: marksOf([band], 5).map((m) => [m.from, m.to]),
+  texts: [text([band], 4), text([band], 5), text([sunset], 0), text([run], 0)],
+  rows: weekRows([{ ...band, start: 540, days: day(0, 2, 4) }], sun, 6, TEXTS.it).map((r) => [r.label, r.today]),
+  now: nowIn("Europe/Rome", new Date("2026-12-13T06:30:00Z")),
+  hand: [hand("2026-12-13T18:30:00Z"), hand("2026-12-14T08:00:00Z"), hand("2026-12-16T08:00:00Z"), hand(null)],
+  other: [statusText({ status: null }, "Europe/Rome", TEXTS.it), statusText({ status: "stuck" }, "Europe/Rome", TEXTS.it) !== ""],
+  words: [summary({ ...band, start: 540, duration: 90 }, TEXTS.it), summary(sunset, TEXTS.it), summary(run, TEXTS.it),
+    daysText(day(0, 2), TEXTS.it), daysText(day(0, 1, 2, 3, 4, 5, 6), TEXTS.it)],
+  steps: [stepDuration(60, true), stepDuration(75, false), stepDuration(3, false), stepDuration(1440, true)],
+  items: [newItem("light").kind, newItem("scene").kind, newItem("scene").duration, offset, moved.start],
+  copy: [copyItems(retro, 0, false)[0].start, second[0].start, retro[0].start, late.start, late.days.indexOf(true),
+    copyItems([sunset], 3, true)[0].start],
+  overlap: [overlapping([retro, copyItems(retro, 0, false)]), overlapping([retro, copyItems(retro, 0, true), second])],
+  colors: [cssColor("blue", "#000"), cssColor('red" onload="x', "#000")],
+  entries: entriesOf({ entities: ["light.a", { entity: "script.b", name: "B" }, "sensor.x", null] }),
+  matching: [matching(hass, ["light.b"], ""), matching(hass, ["light.b"], "alf")],
+}));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_logic() -> None:
+    out = json.loads(
+        subprocess.run(
+            ["node", "-e", HARNESS, str(CARD)],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    )
+    assert out["friday"] == [[1380, 1440]]
+    assert out["saturday"] == [[0, 60]]
+    assert out["texts"] == [
+        ["23:00 per 2h"],
+        ["fino alle 01:00"],
+        ["tramonto −20′ per 5h"],
+        ["esegue alle 23:00"],
+    ]
+    assert out["rows"] == [["L M V", False], ["M G S D", True]]
+    assert out["now"] == {"date": "2026-12-13", "day": 6, "minutes": 450}
+    assert out["hand"] == [
+        "Spento a mano: riprende alle 19:30",
+        "Spento a mano: riprende domani",
+        "Spento a mano: riprende mercoledì",
+        "Spento a mano",
+    ]
+    assert out["other"] == ["", True]
+    assert out["words"] == [
+        "09:00 · 1h 30′",
+        "Tramonto −20′ · 5h",
+        "Esegue alle 23:00",
+        "lun mer",
+        "tutti i giorni",
+    ]
+    assert out["steps"] == [75, 60, 3, 1440]
+    assert out["items"] == ["band", "run", 0, 0, 420]
+    # Friday 23:00 for two hours: the next one starts on Saturday at 01:00.
+    # An offset from the sun cannot go beyond twelve hours.
+    assert out["copy"] == [620, 630, 620, 60, 5, 720]
+    assert out["overlap"] == [True, False]
+    assert out["colors"] == ["var(--blue-color, #000)", "#000"]
+    assert out["entries"] == [
+        {"entity": "light.a"},
+        {"entity": "script.b", "name": "B"},
+    ]
+    # Scripts and scenes come after what is switched on and off.
+    assert out["matching"] == [["light.b", "light.a", "script.a"], ["light.a"]]

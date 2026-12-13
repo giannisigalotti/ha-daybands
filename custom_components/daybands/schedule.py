@@ -122,3 +122,17 @@ def occurrences(
                 start,
                 start + timedelta(minutes=item["duration"]),
             )
+
+
+def week_sun_times(hass: HomeAssistant, today: date) -> list[dict[str, int | None]]:
+    """Local minutes of sunrise and sunset for the next seven days, Monday first."""
+    week: list[dict[str, int | None]] = [{} for _ in range(7)]
+    for ahead in range(7):
+        day = today + timedelta(days=ahead)
+        for event in ("sunrise", "sunset"):
+            moment = get_astral_event_date(hass, event, day)
+            local = None if moment is None else dt_util.as_local(moment)
+            week[day.weekday()][event] = (
+                None if local is None else local.hour * 60 + local.minute
+            )
+    return week

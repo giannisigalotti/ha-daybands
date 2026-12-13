@@ -7,9 +7,12 @@ happen, and state changes are followed only for the entities it is waiting on.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
+import hashlib
+import json
 import logging
 from typing import Any
 
@@ -40,6 +43,7 @@ from .const import (
     STORAGE_KEY,
     STORAGE_VERSION,
 )
+from .presets import Presets
 from .schedule import Occurrence, occurrences, validate_program
 
 _LOGGER = logging.getLogger(__name__)
@@ -107,6 +111,7 @@ class Engine:
         # Runs already done: {"entity_id|key": iso start}.
         self._done: dict[str, str] = {}
         self._store = store_of(hass)
+        self.presets = Presets(hass)
         self._saved: dict[str, Any] | None = None
         self._running = False
         self._started_at = dt_util.utcnow()
@@ -115,9 +120,56 @@ class Engine:
         self._cancel_timer: CALLBACK_TYPE | None = None
         self._cancel_states: CALLBACK_TYPE | None = None
         self._watched: set[str] = set()
+        self._listeners: list[Callable[[], None]] = []
+
+    @callback
+    def async_listen(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
+        """Call `listener` whenever programs or memory change."""
+        self._listeners.append(listener)
+
+        @callback
+        def remove() -> None:
+            self._listeners.remove(listener)
+
+        return remove
+
+    def describe(self, entity_id: str) -> dict[str, Any]:
+        """Program of an entity and what is happening to it."""
+        program = self.programs.get(entity_id) or {
+            "enabled": True,
+            "always_off": False,
+            "items": [],
+        }
+        status = resumes = None
+        if memory := self.memory.get(entity_id):
+            statuses = {band["status"] for band in memory.bands.values()}
+            if memory.off and memory.off["checks"] == len(OFF_CHECKS):
+                status = "stuck"
+            elif "wait" in statuses:
+                status = "waiting"
+            elif statuses == {"hand"}:
+                status = "hand"
+        if status == "hand":
+            now = dt_util.utcnow()
+            starts = [
+                o.start for o in occurrences(self.hass, program, now) if o.start > now
+            ]
+            resumes = min(starts).isoformat() if starts else None
+        return {
+            **program,
+            "status": status,
+            "resumes": resumes,
+            "revision": self.revision(entity_id),
+        }
+
+    def revision(self, entity_id: str) -> str:
+        """Fingerprint of a saved program, to notice changes made elsewhere."""
+        program = json.dumps(self.programs.get(entity_id), sort_keys=True)
+        return hashlib.sha256(program.encode()).hexdigest()[:12]
 
     async def async_load(self) -> None:
         """Read what was saved."""
+        await self.presets.async_load()
         if (data := await self._store.async_load()) is None:
             return
         self.programs = data["programs"]
@@ -396,4 +448,6 @@ class Engine:
         )
         if data != self._saved:
             self._saved = data
+            for listener in list(self._listeners):
+                listener()
             await self._store.async_save(data)

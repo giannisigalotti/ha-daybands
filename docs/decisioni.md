@@ -29,3 +29,15 @@ Day Bands: programmare dal telefono, con fasce orarie, qualsiasi oggetto di Home
 
 ## Per una seconda versione
 Condizioni (per esempio "salta se piove"), recupero degli script in ritardo, clima con temperatura.
+
+## Idee da discutere (13/12/2026)
+**Vista calendario.** La card va bene per le programmazioni stabili. Manca una vista d'insieme che mostri
+sul giorno, la settimana e il mese corrente gli eventi impostati, permetta di aprirne il dettaglio da lì
+e di aggiungerne di nuovi "usa e getta" (una volta sola, a una data).
+
+Punti da chiarire quando se ne parla:
+- card grande a sé oppure pannello nella barra laterale;
+- gli eventi una tantum chiedono un nuovo tipo di voce con una data (oggi ci sono solo i giorni della
+  settimana) e una regola per cancellarli quando sono passati;
+- tutti gli oggetti programmati, senza sceglierli card per card;
+- che cosa vince se un evento una tantum si sovrappone a una fascia stabile.

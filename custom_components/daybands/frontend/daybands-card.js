@@ -1,0 +1,1645 @@
+// Day Bands card: what is scheduled for each object, per day and per week.
+
+const DAY = 1440;
+
+const DOMAINS = {
+  switch: { color: "#6fd39a", icon: "mdi:toggle-switch-outline" },
+  light: { color: "#ffc857", icon: "mdi:lightbulb" },
+  fan: { color: "#80deea", icon: "mdi:fan" },
+  input_boolean: { color: "#6fd39a", icon: "mdi:toggle-switch-outline" },
+  valve: { color: "#4fb3ff", icon: "mdi:water" },
+  script: { color: "#b39ddb", icon: "mdi:play" },
+  scene: { color: "#b39ddb", icon: "mdi:palette" },
+};
+const RUN_DOMAINS = ["script", "scene"];
+
+const TEXTS = {
+  en: {
+    days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    letters: ["M", "T", "W", "T", "F", "S", "S"],
+    day: "Day",
+    week: "Week",
+    loading: "Loading…",
+    today: (name) => `Today, ${name}`,
+    program: (name) => `Schedule for ${name}`,
+    allDays: "all",
+    showIdle: (n) => (n === 1 ? "Show 1 idle object" : `Show ${n} idle objects`),
+    hideIdle: "Hide idle objects",
+    allIdle: "Nothing is scheduled.",
+    weekHint: "The whole week. The highlighted row includes today.",
+    nothing: "Nothing scheduled",
+    suspended: "Suspended",
+    for: "for",
+    runs: "runs at",
+    until: "until",
+    sunrise: "sunrise",
+    sunset: "sunset",
+    missing: "Not found in Home Assistant",
+    hand: "Switched off by hand",
+    resumes: { later: (time) => `: resumes at ${time}`, tomorrow: ": resumes tomorrow", day: (name) => `: resumes on ${name}` },
+    waiting: "Not available: will be switched on when it is back",
+    stuck: "Could not be switched off: check it",
+    edit: {
+      back: "All",
+      menu: "More",
+      active: "Schedule on",
+      paused: "Schedule suspended",
+      alwaysOff: "Switch off at the end anyway",
+      alwaysOffHint: "At the end of a band it is switched off even if you switched it on by hand. Useful for water.",
+      isRun: { script: "Script: it runs, it has no duration", scene: "Scene: it is applied, it has no duration" },
+      start: "Start",
+      time: "Time",
+      offset: "Offset, minutes",
+      duration: "Duration",
+      modeTime: "Time",
+      sunModes: "Sunrise or sunset…",
+      remove: "Delete",
+      add: "+ Add",
+      save: "Save",
+      saving: "Saving…",
+      saved: "Saved",
+      undo: "Cancel",
+      dirty: "Changes not saved yet",
+      none: "Nothing scheduled",
+      noDay: "No day selected: it will not run",
+      readOnly: "Read only: only administrators can change the schedule.",
+      discard: "Discard the changes that are not saved?",
+      errors: {
+        changed: "The schedule was changed elsewhere. Cancel your changes and make them again.",
+        invalid: "A value is not valid.",
+        unauthorized: "Only administrators can change the schedule.",
+        failed: "Saving failed.",
+      },
+    },
+    everyDay: "every day",
+    shortDays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    copy: {
+      open: "Copy to other objects",
+      saveFirst: "Save or cancel your changes to copy them.",
+      title: "Copy the schedule",
+      from: (name) => `From ${name}`,
+      to: "Copy to",
+      how: "How",
+      same: "Same times",
+      sequence: "In sequence",
+      sequenceHint: "Each object starts when the previous one ends, in the order you tick them.",
+      together: (n) => `${n} objects would be on together: check that the water pressure is enough.`,
+      overlap: "Some bands overlap.",
+      days: "The selected days are copied too: these objects will really be switched.",
+      none: "nothing scheduled",
+      replaced: (n) => (n === 1 ? "has 1 item: it will be replaced" : `has ${n} items: they will be replaced`),
+      run: (n) => (n === 1 ? "Copy to 1 object" : `Copy to ${n} objects`),
+      running: "Copying…",
+      done: "Copy finished",
+      cancel: "Cancel",
+      saved: "saved",
+      retry: "Retry the failed ones",
+      close: "Done",
+    },
+    programs: {
+      loadOne: "Load a program",
+      saveAs: "Save as a program",
+      titleCard: "All the objects of this card",
+      name: "Name of the new program",
+      saveObject: "Save these items",
+      saveCard: "Save the current state of all objects",
+      none: "No program saved yet",
+      load: "Load",
+      remove: "Delete",
+      count: (n) => (n === 1 ? "1 object" : `${n} objects`),
+      overwrite: (name) => `Replace the program "${name}"?`,
+      confirmRemove: (name) => `Delete the program "${name}"?`,
+      saved: "Program saved",
+      loaded: (name) => `"${name}" loaded: check and save`,
+      apply: (n) => (n === 1 ? "Apply to 1 object" : `Apply to ${n} objects`),
+      applyTitle: (name) => `Apply "${name}"`,
+      cleared: "everything will be removed",
+      notIncluded: "not in this program: left as it is",
+      failed: "The programs could not be read or saved.",
+      back: "Back",
+      applying: "Applying…",
+      applied: "Program applied",
+    },
+    empty: "No objects in this card yet.",
+    howToChoose: "To choose the objects: edit the dashboard, then Edit under this card, then “Objects in this card”.",
+    notLoaded: "Add the Day Bands integration first.",
+    failed: "Could not read the programs.",
+    editor: {
+      title: "Title",
+      view: "First view",
+      show_view_switch: "Show the Day / Week switch",
+      hide_idle: "Start with idle objects hidden (suspended or without days)",
+      objects: "Objects in this card",
+      search: "Search in Home Assistant…",
+      more: "Type to find the others.",
+      name: "Name",
+      icon: "Icon (optional)",
+      color: "Colour (optional)",
+      up: "Move up",
+      bands: "bands",
+      run: "runs",
+      domains: {
+        switch: "switch",
+        light: "light",
+        fan: "fan",
+        input_boolean: "toggle helper",
+        valve: "valve",
+        script: "script",
+        scene: "scene",
+      },
+    },
+  },
+  it: {
+    days: ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"],
+    letters: ["L", "M", "M", "G", "V", "S", "D"],
+    day: "Giorno",
+    week: "Settimana",
+    loading: "Lettura…",
+    today: (name) => `Oggi, ${name}`,
+    program: (name) => `Programma di ${name}`,
+    allDays: "tutti",
+    showIdle: (n) => (n === 1 ? "Mostra 1 oggetto fermo" : `Mostra ${n} oggetti fermi`),
+    hideIdle: "Nascondi gli oggetti fermi",
+    allIdle: "Non c'è niente in programma.",
+    weekHint: "Tutta la settimana. La riga chiara comprende oggi.",
+    nothing: "Niente in programma",
+    suspended: "Sospeso",
+    for: "per",
+    runs: "esegue alle",
+    until: "fino alle",
+    sunrise: "alba",
+    sunset: "tramonto",
+    missing: "Non trovato in Home Assistant",
+    hand: "Spento a mano",
+    resumes: { later: (time) => `: riprende alle ${time}`, tomorrow: ": riprende domani", day: (name) => `: riprende ${name}` },
+    waiting: "Non disponibile: si accende quando torna",
+    stuck: "Non è stato possibile spegnerlo: controllalo",
+    edit: {
+      back: "Tutti",
+      menu: "Altro",
+      active: "Programma attivo",
+      paused: "Programma sospeso",
+      alwaysOff: "Alla fine spegni comunque",
+      alwaysOffHint: "A fine fascia si spegne anche se l'hai acceso a mano. Utile per l'acqua.",
+      isRun: { script: "Script: si esegue, non ha durata", scene: "Scena: si attiva, non ha durata" },
+      start: "Inizio",
+      time: "Ora",
+      offset: "Scarto, minuti",
+      duration: "Durata",
+      modeTime: "Ora",
+      sunModes: "Alba o tramonto…",
+      remove: "Elimina",
+      add: "+ Aggiungi",
+      save: "Salva",
+      saving: "Salvataggio…",
+      saved: "Salvato",
+      undo: "Annulla",
+      dirty: "Modifiche non ancora salvate",
+      none: "Niente in programma",
+      noDay: "Nessun giorno scelto: non parte",
+      readOnly: "Sola lettura: solo gli amministratori possono cambiare il programma.",
+      discard: "Scartare le modifiche non salvate?",
+      errors: {
+        changed: "Il programma è stato cambiato altrove. Annulla le modifiche e rifalle.",
+        invalid: "Un valore non è valido.",
+        unauthorized: "Solo gli amministratori possono cambiare il programma.",
+        failed: "Salvataggio non riuscito.",
+      },
+    },
+    everyDay: "tutti i giorni",
+    shortDays: ["lun", "mar", "mer", "gio", "ven", "sab", "dom"],
+    copy: {
+      open: "Copia su altri oggetti",
+      saveFirst: "Per copiare, salva o annulla le modifiche.",
+      title: "Copia la programmazione",
+      from: (name) => `Da ${name}`,
+      to: "Copia su",
+      how: "Come",
+      same: "Stessi orari",
+      sequence: "In sequenza",
+      sequenceHint: "Ogni oggetto parte quando finisce il precedente, nell'ordine in cui lo spunti.",
+      together: (n) => `${n} oggetti sarebbero accesi insieme: controlla che la pressione basti.`,
+      overlap: "Alcune fasce si sovrappongono.",
+      days: "Si copiano anche i giorni scelti: questi oggetti verranno comandati davvero.",
+      none: "niente in programma",
+      replaced: (n) => (n === 1 ? "ha 1 programmazione: verrà sostituita" : `ha ${n} programmazioni: verranno sostituite`),
+      run: (n) => (n === 1 ? "Copia su 1 oggetto" : `Copia su ${n} oggetti`),
+      running: "Copia in corso…",
+      done: "Copia terminata",
+      cancel: "Annulla",
+      saved: "salvato",
+      retry: "Riprova quelli non riusciti",
+      close: "Fine",
+    },
+    programs: {
+      loadOne: "Carica un programma",
+      saveAs: "Salva come programma",
+      titleCard: "Tutti gli oggetti di questa card",
+      name: "Nome del nuovo programma",
+      saveObject: "Salva questa programmazione",
+      saveCard: "Salva la situazione attuale di tutti gli oggetti",
+      none: "Nessun programma salvato",
+      load: "Carica",
+      remove: "Elimina",
+      count: (n) => (n === 1 ? "1 oggetto" : `${n} oggetti`),
+      overwrite: (name) => `Sostituire il programma "${name}"?`,
+      confirmRemove: (name) => `Eliminare il programma "${name}"?`,
+      saved: "Programma salvato",
+      loaded: (name) => `"${name}" caricato: controlla e salva`,
+      apply: (n) => (n === 1 ? "Applica a 1 oggetto" : `Applica a ${n} oggetti`),
+      applyTitle: (name) => `Applica "${name}"`,
+      cleared: "verrà tolto tutto",
+      notIncluded: "non è in questo programma: resta com'è",
+      failed: "Non è stato possibile leggere o salvare i programmi.",
+      back: "Indietro",
+      applying: "Applicazione in corso…",
+      applied: "Programma applicato",
+    },
+    empty: "In questa card non ci sono ancora oggetti.",
+    howToChoose: "Per scegliere gli oggetti: Modifica la plancia, poi Modifica sotto questa card, poi «Oggetti di questa card».",
+    notLoaded: "Aggiungi prima l'integrazione Day Bands.",
+    failed: "Lettura dei programmi non riuscita.",
+    editor: {
+      title: "Titolo",
+      view: "Vista iniziale",
+      show_view_switch: "Mostra il selettore Giorno / Settimana",
+      hide_idle: "All'apertura nascondi gli oggetti fermi (sospesi o senza giorni)",
+      objects: "Oggetti di questa card",
+      search: "Cerca in Home Assistant…",
+      more: "Scrivi per trovare gli altri.",
+      name: "Nome",
+      icon: "Icona (facoltativa)",
+      color: "Colore (facoltativo)",
+      up: "Sposta su",
+      bands: "a fasce",
+      run: "si esegue",
+      domains: {
+        switch: "interruttore",
+        light: "luce",
+        fan: "ventilatore",
+        input_boolean: "interruttore virtuale",
+        valve: "valvola",
+        script: "script",
+        scene: "scena",
+      },
+    },
+  },
+};
+
+const textsOf = (hass) =>
+  TEXTS[(hass?.locale?.language || hass?.language || "en").slice(0, 2)] || TEXTS.en;
+
+const escapeHtml = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
+
+const clock = (minutes) => {
+  const m = ((minutes % DAY) + DAY) % DAY;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+
+const length = (minutes) => {
+  if (minutes < 60) return `${minutes}′`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)}h${rest ? ` ${rest}′` : ""}`;
+};
+
+// Theme names come from the colour picker of HA; anything else is ignored.
+const cssColor = (value, fallback) => {
+  if (/^#[0-9a-f]{3,8}$/i.test(value || "")) return value;
+  if (/^[a-z-]+$/i.test(value || "")) return `var(--${value}-color, ${fallback})`;
+  return fallback;
+};
+
+// The objects of a card may be written as plain entity ids.
+const entriesOf = (config) =>
+  (config.entities || [])
+    .map((entry) => (typeof entry === "string" ? { entity: entry } : entry))
+    .filter((entry) => entry && DOMAINS[String(entry.entity).split(".")[0]]);
+
+// Time of day of an item on a weekday (0 = Monday), or null if it is not known.
+const timeOn = (item, day, sun) => {
+  if (item.mode === "time") return item.start;
+  const event = sun?.[day]?.[item.mode];
+  if (event === null || event === undefined) return null;
+  return (((event + item.start) % DAY) + DAY) % DAY;
+};
+
+// What one object does on a weekday: bands (minutes from..to) and runs.
+const marksOf = (items, day, sun) => {
+  const marks = [];
+  const previous = (day + 6) % 7;
+  for (const item of items) {
+    // A band started the day before may still be running after midnight.
+    if (item.kind === "band" && item.days[previous]) {
+      const start = timeOn(item, previous, sun);
+      if (start !== null && start + item.duration > DAY) {
+        marks.push({ item, from: 0, to: start + item.duration - DAY, spill: true });
+      }
+    }
+    if (item.days[day]) {
+      const from = timeOn(item, day, sun);
+      const to = from === null || item.kind !== "band" ? null : Math.min(from + item.duration, DAY);
+      marks.push({ item, from, to });
+    }
+  }
+  return marks.sort((a, b) => (a.from ?? DAY) - (b.from ?? DAY));
+};
+
+// Short name of a group of days: runs of three or more become "M–T".
+const daysLabel = (days, t) => {
+  if (days.length === 7) return t.allDays;
+  const runs = [];
+  for (const day of days) {
+    const run = runs[runs.length - 1];
+    if (run && run[run.length - 1] === day - 1) run.push(day);
+    else runs.push([day]);
+  }
+  return runs
+    .map((run) =>
+      run.length > 2
+        ? `${t.letters[run[0]]}–${t.letters[run[run.length - 1]]}`
+        : run.map((day) => t.letters[day]).join(" "),
+    )
+    .join(" ");
+};
+
+// One row for all the days on which the same things happen.
+const weekRows = (items, sun, today, t) => {
+  const groups = new Map();
+  for (let day = 0; day < 7; day++) {
+    const marks = marksOf(items, day, sun);
+    // Sunrise and sunset move by a minute or so from one day to the next:
+    // for them the programmed offset is compared, not the time of that day.
+    const key = JSON.stringify(
+      marks
+        .map(({ item, from, to, spill }) =>
+          JSON.stringify(
+            item.mode === "time"
+              ? [from, to, item.kind]
+              : [item.mode, item.start, item.duration, item.kind, Boolean(spill)],
+          ),
+        )
+        .sort(),
+    );
+    const group = groups.get(key) || { days: [], marks };
+    group.days.push(day);
+    if (day === today) group.marks = marks;
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ days, marks }) => ({
+    label: daysLabel(days, t),
+    names: days.map((day) => t.days[day]).join(", "),
+    today: days.includes(today),
+    marks,
+  }));
+};
+
+const describe = (mark, t) => {
+  const { item } = mark;
+  if (mark.spill) return `${t.until} ${clock(mark.to)}`;
+  let when = mark.from === null ? "" : clock(mark.from);
+  if (item.mode !== "time") {
+    const sign = item.start < 0 ? "−" : "+";
+    const offset = item.start ? ` ${sign}${length(Math.abs(item.start))}` : "";
+    when = `${t[item.mode]}${offset}`;
+  }
+  if (item.kind === "band") return `${when} ${t.for} ${length(item.duration)}`;
+  return item.mode === "time" ? `${t.runs} ${when}` : when;
+};
+
+// Date, weekday (0 = Monday) and minutes of a moment in the zone of Home Assistant.
+const nowIn = (timeZone, date = new Date()) => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value]),
+  );
+  return {
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    day: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday),
+    minutes: Number(parts.hour) * 60 + Number(parts.minute),
+  };
+};
+
+// The line under an object the engine could not treat as programmed.
+const statusText = (program, timeZone, t, date = new Date()) => {
+  if (program.status !== "hand") return program.status ? t[program.status] : "";
+  if (!program.resumes) return t.hand;
+  const now = nowIn(timeZone, date);
+  const next = nowIn(timeZone, new Date(program.resumes));
+  if (next.date === now.date) return t.hand + t.resumes.later(clock(next.minutes));
+  const days = Math.round((Date.parse(next.date) - Date.parse(now.date)) / 86400000);
+  return t.hand + (days === 1 ? t.resumes.tomorrow : t.resumes.day(t.days[next.day]));
+};
+
+const percent = (minutes) => `${((minutes / DAY) * 100).toFixed(3)}%`;
+
+const track = (marks, now) => {
+  const shapes = marks
+    .filter((mark) => mark.from !== null)
+    .map((mark) =>
+      mark.item.kind === "band"
+        ? `<i class="band" style="left:${percent(mark.from)};width:${percent(mark.to - mark.from)}"></i>`
+        : `<i class="dot" style="left:${percent(mark.from)}"></i>`,
+    )
+    .join("");
+  const line = now === null ? "" : `<i class="now" style="left:${percent(now)}"></i>`;
+  return `<span class="track">${shapes}${line}</span>`;
+};
+
+const SCALE = `<span class="scale"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></span>`;
+
+// Steps of the duration: 5 minutes up to an hour, then a quarter.
+const stepDuration = (value, up) => {
+  const step = (up ? value >= 60 : value > 60) ? 15 : 5;
+  return up ? Math.min(DAY, value + step) : Math.max(value - step, Math.min(value, 5));
+};
+
+const newItem = (domain) => {
+  const run = RUN_DOMAINS.includes(domain);
+  return {
+    kind: run ? "run" : "band",
+    mode: "time",
+    start: run ? 1380 : 420,
+    duration: run ? 0 : 15,
+    days: [false, false, false, false, false, false, false],
+  };
+};
+
+// Change between a time of day and an offset from the sun: different things.
+const setMode = (item, mode) => {
+  if (item.mode === mode) return;
+  if (mode === "time") item.start = item.kind === "band" ? 420 : 1380;
+  else if (item.mode === "time") item.start = 0;
+  item.mode = mode;
+};
+
+// The days of an item in words.
+const daysText = (days, t) => {
+  if (days.every(Boolean)) return t.everyDay;
+  if (!days.some(Boolean)) return t.edit.noDay;
+  return t.shortDays.filter((_, day) => days[day]).join(" ");
+};
+
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+
+// One line for an item: when it starts and how long it lasts.
+const summary = (item, t) => {
+  let when = clock(item.start);
+  if (item.mode !== "time") {
+    const offset = item.start ? ` ${item.start < 0 ? "−" : "+"}${length(Math.abs(item.start))}` : "";
+    when = `${capital(t[item.mode])}${offset}`;
+  }
+  if (item.kind === "band") return `${when} · ${length(item.duration)}`;
+  return item.mode === "time" ? `${capital(t.runs)} ${when}` : when;
+};
+
+// What is saved of a program.
+const programOf = ({ enabled, always_off: alwaysOff, items }) => ({
+  enabled,
+  always_off: alwaysOff,
+  items: structuredClone(items),
+});
+
+const domainOf = (entity) => entity.split(".")[0];
+const kindOf = (entity) => (RUN_DOMAINS.includes(domainOf(entity)) ? "run" : "band");
+
+// The items of an object as they are given to another one. In sequence, the
+// object in this position (from 0) starts its bands after those before it.
+const copyItems = (items, position, sequence) =>
+  items.map((original) => {
+    const item = structuredClone(original);
+    if (!sequence || item.kind !== "band") return item;
+    item.start += (position + 1) * item.duration;
+    if (item.mode === "time") {
+      // Pushed past midnight: it happens on the following days.
+      const later = Math.floor(item.start / DAY) % 7;
+      item.days = original.days.map((_, day) => original.days[(day - later + 7) % 7]);
+      item.start %= DAY;
+    } else item.start = Math.min(item.start, 720);
+    return item;
+  });
+
+// Whether bands at a time of day of different objects run at the same moment.
+const overlapping = (lists) => {
+  const busy = [];
+  return lists.some((items, object) =>
+    items
+      .filter((i) => i.kind === "band" && i.mode === "time")
+      .some((item) =>
+        item.days.some((on, day) => {
+          // With no day chosen, compare the times as if they were on the same one.
+          const none = !item.days.some(Boolean);
+          if (!on && !(none && day === 0)) return false;
+          const from = day * DAY + item.start;
+          const to = from + item.duration;
+          const hit = busy.some((b) => b.object !== object && from < b.to && b.from < to);
+          busy.push({ object, from, to });
+          return hit;
+        }),
+      ),
+  );
+};
+
+const linesOf = (items, t) =>
+  items.map((item) => describe({ item, from: item.mode === "time" ? item.start : null }, t)).join(" · ");
+
+const STYLE = `
+  :host { display: block; --db-muted: color-mix(in srgb, var(--primary-text-color) 60%, var(--secondary-text-color));
+    --db-surface: color-mix(in srgb, var(--primary-text-color) 6%, var(--card-background-color)); }
+  ha-card { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  button { font: inherit; color: var(--primary-text-color); cursor: pointer; background: none; border: 0; padding: 0; }
+  button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  .switch { display: flex; padding: 3px; border-radius: 14px; background: var(--db-surface); }
+  .switch button { flex: 1; min-height: 40px; border-radius: 12px; }
+  .switch button[aria-pressed="true"] { background: var(--card-background-color); font-weight: 600; }
+  .days { display: flex; gap: 4px; }
+  .days button { flex: 1; min-width: 0; height: 44px; border-radius: 12px; font-weight: 600; border: 1px solid var(--divider-color); }
+  .days button.today { border-color: var(--primary-text-color); }
+  .days button[aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color); }
+  .hint, .times, .scale, .letter { color: var(--db-muted); }
+  .hint { font-size: 13px; }
+  .object { padding: 14px; border-radius: 16px; background: var(--db-surface); }
+  .object.dim .icon, .object.dim .track { opacity: .6; }
+  .object.dim .name { color: var(--db-muted); }
+  .head { display: flex; align-items: center; gap: 12px; }
+  .icon { flex: none; width: 36px; height: 36px; border-radius: 18px; display: flex; align-items: center; justify-content: center;
+    color: var(--object); background: color-mix(in srgb, var(--object) 18%, transparent); }
+  .title { flex: 1; min-width: 0; }
+  .name { display: block; font-size: 16px; font-weight: 600; }
+  .times { display: block; font-size: 13px; }
+  .badge { flex: none; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 10px; background: var(--warning-color); color: #1c1c1c; }
+  .rows { display: block; margin-top: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; height: 14px; border-radius: 4px; }
+  .row.today { background: color-mix(in srgb, var(--primary-text-color) 12%, transparent); }
+  .letter { flex: none; width: 56px; font-size: 11px; text-align: center; white-space: nowrap; }
+  .track { flex: 1; display: block; position: relative; height: 8px; border-radius: 4px;
+    background: color-mix(in srgb, var(--primary-text-color) 10%, transparent); }
+  .track i { position: absolute; box-sizing: border-box; }
+  .band { top: 0; bottom: 0; min-width: 5px; border-radius: 4px; background: var(--object); }
+  .dot { top: -2px; width: 12px; height: 12px; margin-left: -6px; border-radius: 6px; background: var(--object); }
+  .row .dot { top: 0; width: 8px; height: 8px; margin-left: -4px; border-radius: 4px; }
+  .now { top: -4px; bottom: -4px; width: 2px; background: var(--primary-text-color); }
+  .scale { display: flex; justify-content: space-between; font-size: 11px; margin-top: 4px; }
+  .week .scale { margin-left: 64px; }
+  .note { font-size: 13px; margin-top: 8px; color: var(--warning-color); }
+  .eye { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; height: 40px; margin-left: auto;
+    padding: 0 10px; border-radius: 20px; font-size: 13px; font-weight: 600; }
+  .eye[aria-pressed="true"] { background: var(--db-surface); }
+  .object[data-open] { cursor: pointer; }
+  .object[data-open]:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  .chevron { flex: none; color: var(--db-muted); }
+  .bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .back { align-self: flex-start; min-height: 40px; color: var(--primary-color); }
+  .dots { width: 44px; height: 44px; border-radius: 22px; font-size: 22px; font-weight: 700; }
+  .sheet { border-radius: 16px; padding: 4px 14px 10px; background: var(--db-surface); border: 1px solid var(--divider-color); }
+  .sheet button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 48px; text-align: left; }
+  .toggle { flex: none; position: relative; width: 48px; height: 28px; border-radius: 14px; background: var(--divider-color); }
+  .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 11px; background: #fff; }
+  .toggle[aria-checked="true"] { background: var(--primary-color); }
+  .toggle[aria-checked="true"]::after { left: 23px; }
+  .row-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left;
+    padding: 14px; border-radius: 16px; background: var(--db-surface); }
+  .big { display: block; font-size: 19px; font-weight: 700; text-align: left; }
+  .box { padding: 14px; border-radius: 16px; background: var(--db-surface); display: flex; flex-direction: column; gap: 12px;
+    outline: 1px solid var(--primary-color); }
+  .remove { color: var(--error-color); min-height: 36px; }
+  .choice { display: flex; gap: 6px; }
+  .choice button { flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid var(--divider-color); }
+  .choice button[aria-pressed="true"], .week-days button[aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color); }
+  .label { color: var(--db-muted); font-size: 14px; }
+  .stepper { display: flex; align-items: center; gap: 8px; }
+  .stepper button { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--divider-color); font-size: 20px; }
+  .value { min-width: 64px; text-align: center; font-size: 20px; font-weight: 700; }
+  input[type="time"] { font: inherit; font-size: 20px; font-weight: 700; color: var(--primary-text-color); background: var(--card-background-color);
+    border: 1px solid var(--divider-color); border-radius: 12px; padding: 8px 10px; min-height: 44px; }
+  .week-days { display: flex; gap: 4px; }
+  .week-days button { flex: 1; min-width: 0; height: 40px; border-radius: 20px; border: 1px solid var(--divider-color); font-weight: 600; }
+  .add { min-height: 48px; border-radius: 14px; border: 1px dashed var(--secondary-text-color); }
+  .link { align-self: flex-start; min-height: 36px; color: var(--primary-color); font-size: 14px; }
+  .foot { display: flex; align-items: center; gap: 16px; }
+  .foot[hidden] { display: none; }
+  .save { flex: 1; min-height: 52px; border-radius: 14px; background: var(--primary-color); color: var(--text-primary-color); font-weight: 700; }
+  button:disabled { opacity: .45; cursor: default; }
+  header .dots { margin-left: auto; }
+  header .eye + .dots { margin-left: 0; }
+  .sheet button + button, .sheet .hint + button { border-top: 1px solid var(--divider-color); }
+  h2 { margin: 0; font-size: 19px; }
+  .target { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px; border-radius: 14px; background: var(--db-surface); }
+  .tick { flex: none; box-sizing: border-box; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--secondary-text-color);
+    display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
+  .tick.on { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color); }
+  .tick.ok { background: var(--success-color, #43a047); border-color: var(--success-color, #43a047); color: #fff; }
+  .tick.ko { background: var(--warning-color); border-color: var(--warning-color); color: #1c1c1c; }
+  .panel-box { padding: 14px; border-radius: 16px; background: var(--db-surface); display: flex; flex-direction: column; gap: 10px; }
+  .preview { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .preview .who { width: 74px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .preview + .scale { margin: -4px 0 0 82px; }
+  .lines { font-size: 12px; line-height: 1.6; }
+  .field { font: inherit; box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 12px;
+    color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); }
+  .outline { min-height: 48px; border-radius: 14px; border: 1px solid var(--primary-color); color: var(--primary-color); }
+  .small { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--primary-color); color: var(--primary-color); }
+  .panel-save { min-height: 52px; border-radius: 14px; background: var(--primary-color); color: var(--text-primary-color); font-weight: 700; }
+`;
+
+class DayBandsCard extends HTMLElement {
+  static getConfigElement() {
+    return document.createElement("daybands-card-editor");
+  }
+
+  static getStubConfig() {
+    return { entities: [] };
+  }
+
+  setConfig(config) {
+    if (config.entities !== undefined && !Array.isArray(config.entities)) {
+      throw new Error("entities must be a list");
+    }
+    this._config = { view: "day", show_view_switch: true, ...config };
+    this._entries = entriesOf(this._config);
+    this._view = this._config.view === "week" ? "week" : "day";
+    this._day = null;
+    this._hideIdle = Boolean(this._config.hide_idle);
+    this._unsubscribe();
+    this._data = null;
+    this._draft = null;
+    this._panel = null;
+    this._menu = false;
+    if (this._hass) this._subscribe();
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) {
+      this._subscribe();
+      return;
+    }
+    // Only what is shown is worth redrawing: states change all the time.
+    if (this._look() !== this._shown) this._refresh();
+  }
+
+  getCardSize() {
+    return 1 + (this._entries?.length || 1) * (this._view === "week" ? 4 : 2);
+  }
+
+  connectedCallback() {
+    this._timer = setInterval(() => this._tick(), 60000);
+    if (this._hass && !this._subscription) this._subscribe();
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+    this._unsubscribe();
+  }
+
+  // The line of the present time moves; the sun times are those of the day.
+  _tick() {
+    if (this._data && nowIn(this._hass.config.time_zone).date !== this._date) this._subscribe();
+    else this._refresh();
+  }
+
+  // A redraw the user did not ask for must not close a picker or a keyboard.
+  _refresh() {
+    if (this.shadowRoot?.activeElement?.tagName === "INPUT") return;
+    this._render();
+  }
+
+  _look() {
+    const states = this._entries.map(({ entity }) => {
+      const state = this._hass.states[entity];
+      return state ? `${state.attributes.friendly_name}|${state.attributes.icon}` : "-";
+    });
+    return `${textsOf(this._hass).day}|${this._hass.themes?.darkMode}|${states.join(",")}`;
+  }
+
+  _unsubscribe() {
+    this._request = (this._request || 0) + 1;
+    this._subscription?.then((unsubscribe) => unsubscribe()).catch(() => {});
+    this._subscription = null;
+  }
+
+  _subscribe() {
+    if (!this._entries) return;
+    this._unsubscribe();
+    this._error = null;
+    this._date = nowIn(this._hass.config.time_zone).date;
+    this._render();
+    if (!this._entries.length) return;
+    const request = this._request;
+    this._subscription = this._hass.connection.subscribeMessage(
+      (data) => {
+        if (request !== this._request) return;
+        this._data = data;
+        // Changed elsewhere and nothing to lose: the open object follows.
+        const draft = this._draft;
+        if (draft && !draft.dirty && !draft.saving) this._load(draft, data.programs[draft.entry.entity]);
+        this._refresh();
+      },
+      { type: "daybands/subscribe", entities: this._entries.map((entry) => entry.entity) },
+    );
+    this._subscription.catch((err) => {
+      if (request !== this._request) return;
+      this._subscription = null;
+      this._error = err?.code === "not_loaded" || err?.code === "unknown_command" ? "notLoaded" : "failed";
+      this._render();
+    });
+  }
+
+  _object(entry) {
+    const domain = entry.entity.split(".")[0];
+    const state = this._hass.states[entry.entity];
+    const program = this._data.programs[entry.entity] || { enabled: true, items: [] };
+    return {
+      name: entry.name || state?.attributes.friendly_name || entry.entity,
+      icon: entry.icon || state?.attributes.icon || DOMAINS[domain].icon,
+      color: cssColor(entry.color, DOMAINS[domain].color),
+      program,
+      missing: !state,
+      items: program.items.filter((item) => item.days.some(Boolean)),
+    };
+  }
+
+  // Nothing will ever happen: suspended, or nothing with a day chosen.
+  _isIdle(entry) {
+    const { program, items } = this._object(entry);
+    return !program.enabled || !items.length;
+  }
+
+  _objectHtml(entry, day, now) {
+    const t = textsOf(this._hass);
+    const object = this._object(entry);
+    const { program, items } = object;
+    const sun = this._data.sun;
+    let times = null;
+    let body;
+    let empty;
+    if (this._view === "day") {
+      const marks = marksOf(items, day, sun);
+      empty = !marks.length;
+      times = empty ? t.nothing : marks.map((mark) => describe(mark, t)).join(" · ");
+      body = `<span class="rows">${track(marks, day === now.day ? now.minutes : null)}${SCALE}</span>`;
+    } else {
+      empty = !items.length;
+      if (empty) times = t.nothing;
+      body = `<span class="rows week">${weekRows(items, sun, now.day, t)
+        .map(
+          (row) => `<span class="row${row.today ? " today" : ""}">
+            <span class="letter" title="${escapeHtml(row.names)}">${escapeHtml(row.label)}</span>${track(row.marks, null)}</span>`,
+        )
+        .join("")}${SCALE}</span>`;
+    }
+    const note = object.missing ? t.missing : statusText(program, this._hass.config.time_zone, t);
+    const suspended = !program.enabled && items.length;
+    return `<div class="object${empty || !program.enabled ? " dim" : ""}" style="--object:${object.color}"
+      data-open="${escapeHtml(entry.entity)}" role="button" tabindex="0">
+      <span class="head">
+        <span class="icon"><ha-icon icon="${escapeHtml(object.icon)}"></ha-icon></span>
+        <span class="title"><span class="name">${escapeHtml(object.name)}</span>${
+          times === null ? "" : `<span class="times">${escapeHtml(times)}</span>`
+        }</span>
+        ${suspended ? `<span class="badge">${escapeHtml(t.suspended)}</span>` : ""}
+        <span class="chevron" aria-hidden="true">›</span>
+      </span>${body}${note ? `<div class="note">${escapeHtml(note)}</div>` : ""}</div>`;
+  }
+
+  // Shows or hides the idle objects; with them hidden it says how many there are.
+  _eye() {
+    if (!this._data) return "";
+    const idle = this._entries.filter((entry) => this._isIdle(entry)).length;
+    if (!idle) return "";
+    const t = textsOf(this._hass);
+    const label = escapeHtml(this._hideIdle ? t.showIdle(idle) : t.hideIdle);
+    return `<button class="eye" data-idle aria-pressed="${this._hideIdle}" aria-label="${label}" title="${label}">
+      <ha-icon icon="${this._hideIdle ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon>${
+        this._hideIdle ? `<span>${idle}</span>` : ""
+      }</button>`;
+  }
+
+  get _canEdit() {
+    return Boolean(this._hass.user?.is_admin);
+  }
+
+  // Put the saved program of an object into the draft.
+  _load(draft, program) {
+    Object.assign(draft, programOf(program), { revision: program.revision, dirty: false, error: null, message: null });
+    if (draft.open >= draft.items.length) draft.open = null;
+  }
+
+  _open(entity) {
+    const entry = this._entries.find((e) => e.entity === entity);
+    const program = this._data?.programs[entity];
+    if (!entry || !program) return;
+    this._draft = { entry, open: null, showModes: false, saving: false, saved: false };
+    this._load(this._draft, program);
+    this._menu = false;
+    this._render();
+  }
+
+  _leave() {
+    if (this._draft.dirty && !window.confirm(textsOf(this._hass).edit.discard)) return;
+    this._draft = null;
+    this._panel = null;
+    this._menu = false;
+  }
+
+  _changed() {
+    this._draft.message = null;
+    this._draft.dirty = true;
+    this._draft.saved = false;
+    this._draft.error = null;
+  }
+
+  async _save() {
+    const draft = this._draft;
+    const { entity } = draft.entry;
+    draft.saving = true;
+    draft.error = null;
+    this._render();
+    try {
+      const program = await this._hass.callWS({
+        type: "daybands/save",
+        entity_id: entity,
+        program: programOf(draft),
+        revision: draft.revision,
+      });
+      this._data.programs[entity] = program;
+      this._load(draft, program);
+      draft.saved = true;
+    } catch (err) {
+      draft.error = textsOf(this._hass).edit.errors[err?.code] ? err.code : "failed";
+    }
+    draft.saving = false;
+    if (this._draft === draft) this._render();
+  }
+
+  _itemHtml(item, index) {
+    const t = textsOf(this._hass);
+    const e = t.edit;
+    const draft = this._draft;
+    const off = draft.saving ? "disabled" : "";
+    if (draft.open !== index) {
+      return `<button class="row-item" data-act="open" data-item="${index}" aria-expanded="false" ${off}>
+        <span><span class="big">${escapeHtml(summary(item, t))}</span><span class="times">${escapeHtml(daysText(item.days, t))}</span></span>
+        <span class="chevron" aria-hidden="true">›</span></button>`;
+    }
+    const button = (act, value, pressed, label, extra = "") =>
+      `<button data-act="${act}" data-item="${index}" data-value="${value}" ${
+        pressed === null ? "" : `aria-pressed="${pressed}"`
+      } ${extra} ${off}>${escapeHtml(label)}</button>`;
+    const stepper = (label, act, value) => `<div class="bar"><span class="label">${escapeHtml(label)}</span>
+      <span class="stepper">${button(act, -1, null, "−")}<span class="value">${escapeHtml(value)}</span>${button(act, 1, null, "+")}</span></div>`;
+    const sunny = item.mode !== "time" || draft.showModes;
+    const modes = sunny
+      ? `<div class="choice">${["time", "sunrise", "sunset"]
+          .map((mode) => button("mode", mode, item.mode === mode, mode === "time" ? e.modeTime : capital(t[mode])))
+          .join("")}</div>`
+      : "";
+    const start =
+      item.mode === "time"
+        ? `<label class="bar"><span class="label">${escapeHtml(item.kind === "band" ? e.start : e.time)}</span>
+            <input type="time" data-item="${index}" value="${clock(item.start)}" ${off}></label>`
+        : stepper(e.offset, "offset", `${item.start > 0 ? "+" : ""}${item.start}`);
+    return `<div class="box">
+      <div class="bar"><button class="big summary" data-act="open" data-item="${index}" aria-expanded="true">${escapeHtml(summary(item, t))}</button>
+        ${button("remove", "", null, e.remove, 'class="remove"')}</div>
+      ${modes}
+      ${start}
+      ${item.kind === "band" ? stepper(e.duration, "duration", length(item.duration)) : ""}
+      <div class="week-days">${t.letters
+        .map((letter, day) => button("toggle-day", day, item.days[day], letter, `aria-label="${escapeHtml(t.days[day])}"`))
+        .join("")}</div>
+      ${item.days.some(Boolean) ? "" : `<div class="note">${escapeHtml(e.noDay)}</div>`}
+      ${sunny ? "" : `<button class="link" data-act="modes" ${off}>${escapeHtml(e.sunModes)}</button>`}
+    </div>`;
+  }
+
+  _detailHtml() {
+    const t = textsOf(this._hass);
+    const e = t.edit;
+    const draft = this._draft;
+    const { entry } = draft;
+    const domain = entry.entity.split(".")[0];
+    const object = this._object(entry);
+    const run = RUN_DOMAINS.includes(domain);
+    const admin = this._canEdit;
+    const off = draft.saving ? "disabled" : "";
+    const note = object.missing ? t.missing : statusText(object.program, this._hass.config.time_zone, t);
+    const dots = admin ? this._dots() : "";
+    const copyable = this._targets(entry.entity).length && draft.items.length;
+    const action = (act, label, disabled = false) =>
+      `<button data-act="${act}" ${disabled || draft.saving ? "disabled" : ""}>${escapeHtml(label)}</button>`;
+    const sheet = this._menu
+      ? `<div class="sheet">${
+          run
+            ? ""
+            : `<button data-act="always-off" role="switch" aria-checked="${draft.always_off}" ${off}>
+                <span>${escapeHtml(e.alwaysOff)}</span><span class="toggle" aria-checked="${draft.always_off}"></span></button>
+              <div class="hint">${escapeHtml(e.alwaysOffHint)}</div>`
+        }${copyable ? action("copy-open", t.copy.open, draft.dirty) : ""}${
+          copyable && draft.dirty ? `<div class="hint">${escapeHtml(t.copy.saveFirst)}</div>` : ""
+        }${action("programs-load-object", t.programs.loadOne)}${
+          draft.items.length ? action("programs-save-object", t.programs.saveAs) : ""
+        }</div>`
+      : "";
+    const head = `<div class="head" style="--object:${object.color}">
+      <span class="icon"><ha-icon icon="${escapeHtml(object.icon)}"></ha-icon></span>
+      <span class="title"><span class="name">${escapeHtml(object.name)}</span></span>
+      ${
+        admin
+          ? `<button class="toggle" data-act="master" role="switch" aria-checked="${draft.enabled}" aria-label="${escapeHtml(e.active)}" ${off}></button>`
+          : ""
+      }</div>`;
+    const state = draft.saving ? e.saving : draft.message || (draft.dirty ? e.dirty : draft.saved ? e.saved : draft.enabled ? "" : e.paused);
+    const rows = admin
+      ? draft.items.map((item, index) => this._itemHtml(item, index)).join("")
+      : draft.items
+          .map(
+            (item) => `<div class="row-item"><span><span class="big">${escapeHtml(summary(item, t))}</span>
+              <span class="times">${escapeHtml(daysText(item.days, t))}</span></span></div>`,
+          )
+          .join("");
+    return `<div class="bar"><button class="back" data-act="back">‹ ${escapeHtml(e.back)}</button>${dots}</div>
+      ${sheet}${head}
+      ${note ? `<div class="note">${escapeHtml(note)}</div>` : ""}
+      ${run ? `<div class="hint">${escapeHtml(e.isRun[domain])}</div>` : ""}
+      ${state ? `<div class="hint status">${escapeHtml(state)}</div>` : ""}
+      ${rows || `<div class="hint">${escapeHtml(e.none)}</div>`}
+      ${admin ? `<button class="add" data-act="add" ${off}>${escapeHtml(e.add)}</button>` : `<div class="hint">${escapeHtml(e.readOnly)}</div>`}
+      ${draft.error ? `<div class="note" role="alert">${escapeHtml(e.errors[draft.error])}</div>` : ""}
+      <div class="foot" ${draft.dirty || draft.saving ? "" : "hidden"}>
+        <button class="back" data-act="undo" ${off}>${escapeHtml(e.undo)}</button>
+        <button class="save" data-act="save" ${off}>${escapeHtml(e.save)}</button></div>`;
+  }
+
+  _dots() {
+    const label = escapeHtml(textsOf(this._hass).edit.menu);
+    return `<button class="dots" data-act="menu" aria-label="${label}" title="${label}" aria-expanded="${this._menu}">⋯</button>`;
+  }
+
+  // The objects of the card that can receive the items of another one.
+  _targets(source) {
+    return this._entries
+      .map((entry) => entry.entity)
+      .filter((entity) => entity !== source && kindOf(entity) === kindOf(source));
+  }
+
+  // Save into several objects, one after the other, noting how each one went.
+  async _apply(job, entities) {
+    job.running = true;
+    job.results ||= {};
+    for (const entity of entities) delete job.results[entity];
+    this._render();
+    for (const entity of entities) {
+      const current = this._data.programs[entity];
+      try {
+        this._data.programs[entity] = await this._hass.callWS({
+          type: "daybands/save",
+          entity_id: entity,
+          program: { ...programOf(current), items: job.itemsFor(entity) },
+          revision: current.revision,
+        });
+        job.results[entity] = "ok";
+      } catch (err) {
+        job.results[entity] = textsOf(this._hass).edit.errors[err?.code] ? err.code : "failed";
+      }
+      this._render();
+    }
+    job.running = false;
+    this._render();
+  }
+
+  _resultRows(job, entities) {
+    const t = textsOf(this._hass);
+    return entities
+      .map((entity) => {
+        const result = job.results[entity];
+        const mark = result === "ok" ? "ok" : result ? "ko" : "";
+        const text =
+          result === "ok"
+            ? `${t.copy.saved} · ${linesOf(job.itemsFor(entity), t) || t.copy.none}`
+            : result
+              ? t.edit.errors[result]
+              : t.copy.running;
+        return `<div class="target"><span class="tick ${mark}">${mark === "ok" ? "✓" : mark ? "!" : "…"}</span>
+          <span class="title"><span class="name">${escapeHtml(this._nameOf(entity))}</span>
+          <span class="times">${escapeHtml(text)}</span></span></div>`;
+      })
+      .join("");
+  }
+
+  _nameOf(entity) {
+    return this._object(this._entries.find((entry) => entry.entity === entity)).name;
+  }
+
+  // ----- Copy -----
+
+  _copyItemsFor(entity) {
+    const panel = this._panel;
+    return copyItems(this._draft.items, panel.selected.indexOf(entity), panel.sequence);
+  }
+
+  _copyHtml() {
+    const t = textsOf(this._hass);
+    const c = t.copy;
+    const panel = this._panel;
+    const { entry, items } = this._draft;
+    const source = this._object(entry);
+    const back = `<button class="back" data-act="panel-close" ${panel.running ? "disabled" : ""}>‹ ${escapeHtml(source.name)}</button>`;
+
+    if (panel.results) {
+      const failed = panel.selected.some((e) => panel.results[e] && panel.results[e] !== "ok");
+      return `${back}<h2>${escapeHtml(panel.running ? c.running : c.done)}</h2>${this._resultRows(panel, panel.selected)}
+        ${failed && !panel.running ? `<button class="outline" data-act="retry">${escapeHtml(c.retry)}</button>` : ""}
+        <button class="panel-save" data-act="panel-close" ${panel.running ? "disabled" : ""}>${escapeHtml(c.close)}</button>`;
+    }
+
+    const targets = this._targets(entry.entity).map((entity) => {
+      const order = panel.selected.indexOf(entity);
+      const count = this._data.programs[entity].items.length;
+      const missing = !this._hass.states[entity];
+      const text = missing ? t.missing : count ? c.replaced(count) : c.none;
+      return `<button class="target" data-act="copy-toggle" data-value="${escapeHtml(entity)}" aria-pressed="${order >= 0}" ${missing ? "disabled" : ""}>
+        <span class="tick ${order >= 0 ? "on" : ""}">${order < 0 ? "" : panel.sequence ? order + 1 : "✓"}</span>
+        <span class="title"><span class="name">${escapeHtml(this._nameOf(entity))}</span><span class="times">${escapeHtml(text)}</span></span></button>`;
+    });
+
+    const lists = [items, ...panel.selected.map((e) => this._copyItemsFor(e))];
+    const names = [source.name, ...panel.selected.map((e) => this._nameOf(e))];
+    const today = nowIn(this._hass.config.time_zone).day;
+    const bars = lists
+      .map((list, i) => {
+        // The times of today, whatever the days chosen.
+        const marks = list.flatMap((item) => {
+          const from = timeOn(item, today, this._data.sun);
+          if (from === null) return [];
+          return [{ item, from, to: item.kind === "band" ? Math.min(from + item.duration, DAY) : null }];
+        });
+        return `<div class="preview" style="--object:${source.color}"><span class="who">${escapeHtml(names[i])}</span>${track(marks, null)}</div>`;
+      })
+      .join("");
+
+    const bands = kindOf(entry.entity) === "band";
+    const water = domainOf(entry.entity) === "valve" || this._draft.always_off;
+    const notes = [];
+    if (panel.selected.length) {
+      if (!panel.sequence && bands && water) notes.push(c.together(lists.length));
+      else if (panel.sequence && overlapping(lists)) notes.push(c.overlap);
+      if (items.some((i) => i.days.some(Boolean))) notes.push(c.days);
+    }
+    const lines = panel.sequence
+      ? panel.selected.map((e) => `<div>${escapeHtml(this._nameOf(e))}: ${escapeHtml(linesOf(this._copyItemsFor(e), t))}</div>`).join("")
+      : "";
+    const choice = (value, label, on) =>
+      `<button data-act="copy-mode" data-value="${value}" aria-pressed="${on}">${escapeHtml(label)}</button>`;
+    const how = bands
+      ? `<div class="label">${escapeHtml(c.how)}</div>
+        <div class="choice">${choice("same", c.same, !panel.sequence)}${choice("sequence", c.sequence, panel.sequence)}</div>`
+      : "";
+    return `${back}<h2>${escapeHtml(c.title)}</h2>
+      <div class="hint">${escapeHtml(c.from(source.name))}: ${escapeHtml(linesOf(items, t))}</div>
+      <div class="label">${escapeHtml(c.to)}</div>${targets.join("")}
+      ${how}
+      <div class="panel-box">${bars}${SCALE}
+        ${lines ? `<div class="lines">${lines}</div>` : ""}
+        ${panel.sequence ? `<div class="hint">${escapeHtml(c.sequenceHint)}</div>` : ""}
+        ${notes.map((n) => `<div class="note">${escapeHtml(n)}</div>`).join("")}
+      </div>
+      <button class="panel-save" data-act="copy-run" ${panel.selected.length ? "" : "disabled"}>${escapeHtml(c.run(panel.selected.length))}</button>
+      <button class="back" data-act="panel-close">${escapeHtml(c.cancel)}</button>`;
+  }
+
+  // ----- Saved programs -----
+
+  async _programsOpen(mode, scope) {
+    const panel = { type: "programs", mode, scope, list: null, name: "", message: null, apply: null };
+    this._panel = panel;
+    this._render();
+    try {
+      panel.list = await this._hass.callWS({ type: "daybands/presets" });
+    } catch {
+      panel.message = textsOf(this._hass).programs.failed;
+      panel.list = [];
+    }
+    if (this._panel === panel) this._render();
+  }
+
+  async _programSave() {
+    const panel = this._panel;
+    const t = textsOf(this._hass).programs;
+    const name = panel.name.trim();
+    if (!name || !panel.list) return;
+    const same = panel.list.find((p) => p.scope === panel.scope && p.name.toLowerCase() === name.toLowerCase());
+    if (same && !window.confirm(t.overwrite(same.name))) return;
+    const objects =
+      panel.scope === "object"
+        ? [{ entity_id: this._draft.entry.entity, items: programOf(this._draft).items }]
+        : this._entries.map(({ entity }) => ({ entity_id: entity, items: this._data.programs[entity].items }));
+    try {
+      panel.list = await this._hass.callWS({ type: "daybands/preset_save", name, scope: panel.scope, objects });
+      panel.name = "";
+      panel.message = t.saved;
+    } catch {
+      panel.message = t.failed;
+    }
+    if (this._panel === panel) this._render();
+  }
+
+  async _programDelete(preset) {
+    const panel = this._panel;
+    const t = textsOf(this._hass).programs;
+    if (!window.confirm(t.confirmRemove(preset.name))) return;
+    try {
+      panel.list = await this._hass.callWS({ type: "daybands/preset_delete", preset_id: preset.id });
+      panel.message = null;
+    } catch {
+      panel.message = t.failed;
+    }
+    if (this._panel === panel) this._render();
+  }
+
+  _programLoad(preset) {
+    const panel = this._panel;
+    if (panel.scope === "object") {
+      // Only into the draft: nothing is written until it is saved.
+      const draft = this._draft;
+      draft.items = structuredClone(preset.objects[0].items);
+      draft.open = null;
+      this._changed();
+      draft.message = textsOf(this._hass).programs.loaded(preset.name);
+      this._panel = null;
+    } else {
+      const shown = new Set(this._entries.map((entry) => entry.entity));
+      const jobs = new Map(preset.objects.filter((o) => shown.has(o.entity_id)).map((o) => [o.entity_id, o.items]));
+      panel.apply = {
+        name: preset.name,
+        running: false,
+        results: null,
+        entities: [...jobs.keys()].filter((entity) => this._hass.states[entity]),
+        jobs,
+        itemsFor: (entity) => structuredClone(jobs.get(entity)),
+      };
+    }
+    this._render();
+  }
+
+  // The programs that make sense here: for one object those of its kind, for
+  // the card those that speak of at least one of its objects.
+  _programsShown() {
+    const panel = this._panel;
+    const shown = new Set(this._entries.map((entry) => entry.entity));
+    return (panel.list || []).filter((preset) => {
+      if (preset.scope !== panel.scope) return false;
+      if (panel.scope === "card") return preset.objects.some((o) => shown.has(o.entity_id));
+      return preset.objects[0].items.every((item) => item.kind === kindOf(this._draft.entry.entity));
+    });
+  }
+
+  _programsHtml() {
+    const t = textsOf(this._hass);
+    const p = t.programs;
+    const panel = this._panel;
+    const { apply } = panel;
+    const object = panel.scope === "object" ? this._object(this._draft.entry) : null;
+    const busy = apply?.running ? "disabled" : "";
+    const back = `<button class="back" data-act="programs-back" ${busy}>‹ ${escapeHtml(object ? object.name : p.back)}</button>`;
+
+    if (apply?.results) {
+      const failed = apply.entities.some((e) => apply.results[e] && apply.results[e] !== "ok");
+      return `${back}<h2>${escapeHtml(apply.running ? p.applying : p.applied)}</h2>${this._resultRows(apply, apply.entities)}
+        ${failed && !apply.running ? `<button class="outline" data-act="retry">${escapeHtml(t.copy.retry)}</button>` : ""}
+        <button class="panel-save" data-act="panel-close" ${busy}>${escapeHtml(t.copy.close)}</button>`;
+    }
+
+    if (apply) {
+      const rows = this._entries
+        .map(({ entity }) => {
+          const will = apply.entities.includes(entity);
+          let text;
+          if (!apply.jobs.has(entity)) text = p.notIncluded;
+          else if (!will) text = t.missing;
+          else text = linesOf(apply.itemsFor(entity), t) || p.cleared;
+          return `<div class="target" style="${will ? "" : "opacity:.5"}"><span class="tick ${will ? "on" : ""}">${will ? "✓" : ""}</span>
+            <span class="title"><span class="name">${escapeHtml(this._nameOf(entity))}</span><span class="times">${escapeHtml(text)}</span></span></div>`;
+        })
+        .join("");
+      const days = apply.entities.some((e) => apply.jobs.get(e).some((item) => item.days.some(Boolean)));
+      return `${back}<h2>${escapeHtml(p.applyTitle(apply.name))}</h2>${rows}
+        ${days ? `<div class="note">${escapeHtml(t.copy.days)}</div>` : ""}
+        <button class="panel-save" data-act="programs-apply" ${apply.entities.length ? "" : "disabled"}>${escapeHtml(p.apply(apply.entities.length))}</button>
+        <button class="back" data-act="programs-back">${escapeHtml(t.copy.cancel)}</button>`;
+    }
+
+    const message = panel.message ? `<div class="hint" role="status">${escapeHtml(panel.message)}</div>` : "";
+    const title = `<h2>${escapeHtml(panel.mode === "save" ? p.saveAs : p.loadOne)}</h2>
+      <div class="hint">${escapeHtml(object ? object.name : p.titleCard)}</div>`;
+    if (panel.mode === "save") {
+      return `${back}${title}
+        <div class="panel-box"><label class="label" for="program-name">${escapeHtml(p.name)}</label>
+          <input id="program-name" class="field" type="text" maxlength="60" value="${escapeHtml(panel.name)}">
+          <button class="outline" data-act="programs-save" ${panel.name.trim() && panel.list ? "" : "disabled"}>${escapeHtml(
+            panel.scope === "object" ? p.saveObject : p.saveCard,
+          )}</button></div>${message}`;
+    }
+    const rows = this._programsShown()
+      .map((preset) => {
+        const text = preset.scope === "object" ? linesOf(preset.objects[0].items, t) : p.count(preset.objects.length);
+        return `<div class="target"><span class="title"><span class="name">${escapeHtml(preset.name)}</span>
+          <span class="times">${escapeHtml(text)}</span></span>
+          <button class="small" data-act="programs-load" data-value="${escapeHtml(preset.id)}">${escapeHtml(p.load)}</button>
+          <button class="remove" data-act="programs-delete" data-value="${escapeHtml(preset.id)}" aria-label="${escapeHtml(p.remove)}">✕</button></div>`;
+      })
+      .join("");
+    return `${back}${title}
+      ${panel.list === null ? `<div class="hint">${escapeHtml(t.loading)}</div>` : rows || `<div class="hint">${escapeHtml(p.none)}</div>`}
+      ${message}`;
+  }
+
+  _panelAct(act, value) {
+    const panel = this._panel;
+    if (act === "copy-toggle") {
+      panel.selected = panel.selected.includes(value)
+        ? panel.selected.filter((e) => e !== value)
+        : [...panel.selected, value];
+    } else if (act === "copy-mode") panel.sequence = value === "sequence";
+    else if (act === "copy-run") {
+      panel.itemsFor = (entity) => this._copyItemsFor(entity);
+      return this._apply(panel, [...panel.selected]);
+    } else if (act === "programs-apply") return this._apply(panel.apply, panel.apply.entities);
+    else if (act === "retry") {
+      const job = panel.type === "copy" ? panel : panel.apply;
+      return this._apply(job, Object.keys(job.results).filter((e) => job.results[e] !== "ok"));
+    } else if (act === "programs-save") return this._programSave();
+    else if (act === "programs-load") return this._programLoad(panel.list.find((p) => p.id === value));
+    else if (act === "programs-delete") return this._programDelete(panel.list.find((p) => p.id === value));
+    else if (act === "programs-back" && panel.apply && !panel.apply.results) panel.apply = null;
+    else this._panel = null;
+    this._render();
+  }
+
+  _act(button) {
+    const { act, value } = button.dataset;
+    if (act === "menu") {
+      this._menu = !this._menu;
+      this._render();
+      return;
+    }
+    if (this._panel) return this._panelAct(act, value);
+    if (act !== "always-off") this._menu = false;
+    if (act === "copy-open") {
+      this._panel = { type: "copy", selected: [], sequence: false, running: false, results: null };
+      this._render();
+      return;
+    }
+    if (act.startsWith("programs-")) {
+      const [, mode, scope] = act.split("-");
+      return this._programsOpen(mode, scope);
+    }
+    const draft = this._draft;
+    const index = Number(button.dataset.item);
+    const item = draft.items[index];
+    if (act === "back") this._leave();
+    else if (act === "save") return this._save();
+    else if (act === "undo") this._load(draft, this._data.programs[draft.entry.entity]);
+    else if (act === "open") {
+      draft.open = draft.open === index ? null : index;
+      draft.showModes = false;
+    } else if (act === "modes") draft.showModes = true;
+    else {
+      if (act === "master") draft.enabled = !draft.enabled;
+      else if (act === "always-off") draft.always_off = !draft.always_off;
+      else if (act === "add") {
+        draft.open = draft.items.push(newItem(draft.entry.entity.split(".")[0])) - 1;
+        draft.showModes = false;
+      } else if (act === "remove") {
+        draft.items.splice(index, 1);
+        draft.open = null;
+      } else if (act === "toggle-day") item.days[Number(value)] = !item.days[Number(value)];
+      else if (act === "duration") item.duration = stepDuration(item.duration, value > 0);
+      else if (act === "offset") item.start = Math.max(-720, Math.min(720, item.start + 5 * Number(value)));
+      else if (act === "mode") setMode(item, value);
+      this._changed();
+    }
+    this._render();
+  }
+
+  _input(event) {
+    const input = event.target;
+    if (input.id === "program-name") {
+      this._panel.name = input.value;
+      this.shadowRoot.querySelector('[data-act="programs-save"]').disabled = !input.value.trim() || !this._panel.list;
+      return;
+    }
+    if (!this._draft || input.type !== "time" || !input.value) return;
+    const item = this._draft.items[Number(input.dataset.item)];
+    const [hours, minutes] = input.value.split(":").map(Number);
+    item.start = hours * 60 + minutes;
+    this._changed();
+    // No full redraw: it would close the picker.
+    this.shadowRoot.querySelector(".foot").hidden = false;
+    this.shadowRoot.querySelector(".summary").textContent = summary(item, textsOf(this._hass));
+  }
+
+  _render() {
+    if (!this._config || !this._hass) return;
+    const t = textsOf(this._hass);
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+      this.shadowRoot.addEventListener("click", (event) => this._click(event));
+      this.shadowRoot.addEventListener("input", (event) => this._input(event));
+      this.shadowRoot.addEventListener("keydown", (event) => {
+        if ((event.key === "Enter" || event.key === " ") && event.target.dataset.open) {
+          event.preventDefault();
+          this._open(event.target.dataset.open);
+        }
+      });
+    }
+    this._shown = this._look();
+    const now = nowIn(this._hass.config.time_zone);
+    const day = this._day ?? now.day;
+    const { title, show_view_switch: showSwitch } = this._config;
+    let body;
+    if (!this._entries.length) body = `<div class="hint">${escapeHtml(t.empty)} ${escapeHtml(t.howToChoose)}</div>`;
+    else if (this._error) body = `<div class="note">${escapeHtml(t[this._error])}</div>`;
+    else if (!this._data) body = `<div class="hint">${escapeHtml(t.loading)}</div>`;
+    else if (this._panel || this._draft) {
+      const panel = this._panel?.type === "copy" ? this._copyHtml() : this._panel ? this._programsHtml() : this._detailHtml();
+      this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>${panel}</ha-card>`;
+      return;
+    } else {
+      const picker =
+        this._view === "day"
+          ? `<div class="days">${t.letters
+              .map(
+                (letter, i) => `<button data-day="${i}" class="${i === now.day ? "today" : ""}"
+                  aria-pressed="${i === day}" aria-label="${escapeHtml(t.days[i])}">${letter}</button>`,
+              )
+              .join("")}</div>
+            <div class="hint">${escapeHtml(day === now.day ? t.today(t.days[day]) : t.program(t.days[day]))}</div>`
+          : `<div class="hint">${escapeHtml(t.weekHint)}</div>`;
+      const shown = this._entries.filter((entry) => !(this._hideIdle && this._isIdle(entry)));
+      const list = shown.map((entry) => this._objectHtml(entry, day, now)).join("");
+      body = `${picker}${list || `<div class="hint">${escapeHtml(t.allIdle)}</div>`}`;
+    }
+    const views = showSwitch
+      ? `<div class="switch">${["day", "week"]
+          .map((view) => `<button data-view="${view}" aria-pressed="${view === this._view}">${t[view]}</button>`)
+          .join("")}</div>`
+      : "";
+    const eye = this._eye();
+    const dots = this._data && this._canEdit ? this._dots() : "";
+    const sheet =
+      dots && this._menu
+        ? `<div class="sheet"><button data-act="programs-load-card">${escapeHtml(t.programs.loadOne)}</button>
+            <button data-act="programs-save-card">${escapeHtml(t.programs.saveAs)}</button>
+            <div class="hint">${escapeHtml(t.howToChoose)}</div></div>`
+        : "";
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>
+      ${title || eye || dots ? `<header>${title ? `<h1>${escapeHtml(title)}</h1>` : ""}${eye}${dots}</header>` : ""}
+      ${sheet}${views}${body}</ha-card>`;
+  }
+
+  _click(event) {
+    const button = event.target.closest("button");
+    if (!button) {
+      const tile = event.target.closest("[data-open]");
+      if (tile) this._open(tile.dataset.open);
+      return;
+    }
+    if (button.dataset.act) {
+      this._act(button);
+      return;
+    }
+    this._menu = false;
+    if (button.dataset.view) this._view = button.dataset.view;
+    else if (button.dataset.day !== undefined) this._day = Number(button.dataset.day);
+    else if (button.dataset.idle !== undefined) this._hideIdle = !this._hideIdle;
+    this._render();
+  }
+}
+
+// Objects listed in the editor before asking to search.
+const LISTED = 40;
+
+const matching = (hass, selected, search) => {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const nameOf = (id) => hass.states[id]?.attributes.friendly_name || id;
+  const others = Object.keys(hass.states)
+    .filter((id) => DOMAINS[id.split(".")[0]] && !selected.includes(id) && !hass.entities?.[id]?.hidden)
+    .sort((a, b) => (kindOf(a) === "run") - (kindOf(b) === "run") || nameOf(a).localeCompare(nameOf(b)));
+  return [...selected, ...others].filter((id) => {
+    const text = `${nameOf(id)} ${id}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+};
+
+class DayBandsCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = { ...config, entities: entriesOf(config) };
+    this._render();
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) this._prepare();
+    else this.shadowRoot?.querySelectorAll("ha-form").forEach((form) => (form.hass = hass));
+  }
+
+  async _prepare() {
+    // ha-form is loaded by HA only when one of its own editors is opened.
+    if (!customElements.get("ha-form")) {
+      const helpers = await window.loadCardHelpers?.();
+      const card = await helpers?.createCardElement({ type: "entities", entities: [] });
+      await card?.constructor.getConfigElement?.();
+    }
+    this._render();
+  }
+
+  _form(data, schema, changed) {
+    const form = document.createElement("ha-form");
+    const t = textsOf(this._hass).editor;
+    form.hass = this._hass;
+    form.data = data;
+    form.schema = schema;
+    form.computeLabel = (field) => t[field.name];
+    form.addEventListener("value-changed", (event) => {
+      event.stopPropagation();
+      changed(event.detail.value);
+    });
+    return form;
+  }
+
+  _emit(config) {
+    this._config = config;
+    // An object with nothing of its own is written as its entity id.
+    const entities = config.entities.map((entry) => (Object.keys(entry).length === 1 ? entry.entity : entry));
+    this.dispatchEvent(
+      new CustomEvent("config-changed", {
+        detail: { config: { ...config, entities } },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    this._render();
+  }
+
+  _general() {
+    return {
+      title: this._config.title || "",
+      view: this._config.view || "day",
+      show_view_switch: this._config.show_view_switch ?? true,
+      hide_idle: this._config.hide_idle ?? false,
+    };
+  }
+
+  // Built once, so that typing keeps the focus.
+  _build() {
+    const t = textsOf(this._hass);
+    this.attachShadow({ mode: "open" });
+    this.shadowRoot.innerHTML = `<style>
+      h3 { margin: 20px 0 8px; font-size: 16px; }
+      .search { font: inherit; box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 12px;
+        color: var(--primary-text-color); background: none; border: 1px solid var(--divider-color); }
+      .pick { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 0; text-align: left; font: inherit; cursor: pointer;
+        color: var(--primary-text-color); background: none; border: 0; border-bottom: 1px solid var(--divider-color); }
+      .tick { flex: none; box-sizing: border-box; width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--secondary-text-color);
+        display: flex; align-items: center; justify-content: center; font-size: 13px; }
+      [aria-checked="true"] .tick { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color); }
+      .name { display: block; font-weight: 600; }
+      small, .hint { display: block; color: var(--secondary-text-color); font-size: 12px; }
+      .hint { padding-top: 8px; }
+      .object { border: 1px solid var(--divider-color); border-radius: 12px; padding: 12px; margin-top: 12px; }
+      .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: 600; }
+      .up { font: inherit; cursor: pointer; color: var(--primary-color); background: none; border: 0; min-height: 36px; }
+    </style><div id="general"></div>
+    <h3>${escapeHtml(t.editor.objects)}</h3>
+    <input class="search" type="search" placeholder="${escapeHtml(t.editor.search)}" aria-label="${escapeHtml(t.editor.search)}">
+    <div id="list"></div><div id="looks"></div>`;
+    const schema = [
+      { name: "title", selector: { text: {} } },
+      {
+        name: "view",
+        selector: {
+          select: { mode: "dropdown", options: [{ value: "day", label: t.day }, { value: "week", label: t.week }] },
+        },
+      },
+      { name: "show_view_switch", selector: { boolean: {} } },
+      { name: "hide_idle", selector: { boolean: {} } },
+    ];
+    this._generalForm = this._form(this._general(), schema, (values) => this._emit({ ...this._config, ...values }));
+    this.shadowRoot.getElementById("general").append(this._generalForm);
+    this.shadowRoot.querySelector(".search").addEventListener("input", () => this._renderList());
+    this.shadowRoot.getElementById("list").addEventListener("click", (event) => {
+      const id = event.target.closest("[data-entity]")?.dataset.entity;
+      if (!id) return;
+      const entities = this._config.entities.filter((entry) => entry.entity !== id);
+      if (entities.length === this._config.entities.length) entities.push({ entity: id });
+      this._emit({ ...this._config, entities });
+    });
+  }
+
+  _renderList() {
+    const t = textsOf(this._hass).editor;
+    const selected = this._config.entities.map((entry) => entry.entity);
+    const found = matching(this._hass, selected, this.shadowRoot.querySelector(".search").value);
+    const shown = found.slice(0, Math.max(LISTED, selected.length));
+    const list = this.shadowRoot.getElementById("list");
+    const names = shown.map((id) => this._hass.states[id]?.attributes.friendly_name || id);
+    list.innerHTML =
+      shown
+        .map((id) => {
+          const domain = id.split(".")[0];
+          const state = this._hass.states[id];
+          const checked = selected.includes(id);
+          return `<button type="button" class="pick" role="checkbox" aria-checked="${checked}" data-entity="${escapeHtml(id)}">
+            <span class="tick">${checked ? "✓" : ""}</span>
+            <ha-icon icon="${escapeHtml(state?.attributes.icon || DOMAINS[domain].icon)}"></ha-icon>
+            <span><span class="name">${escapeHtml(state?.attributes.friendly_name || id)}</span>
+              <small>${escapeHtml(`${t.domains[domain]} · ${RUN_DOMAINS.includes(domain) ? t.run : t.bands}`)}${
+              names.filter((name) => name === (state?.attributes.friendly_name || id)).length > 1 ? ` · ${escapeHtml(id)}` : ""
+            }</small></span></button>`;
+        })
+        .join("") + (found.length > shown.length ? `<div class="hint">${escapeHtml(t.more)}</div>` : "");
+  }
+
+  // Name, icon and colour of the chosen objects.
+  _renderLooks() {
+    const t = textsOf(this._hass).editor;
+    const root = this.shadowRoot.getElementById("looks");
+    const look = (entry) => ({ name: entry.name || "", icon: entry.icon || "", color: entry.color || "" });
+    const signature = this._config.entities.map((entry) => entry.entity).join(",");
+    if (signature === this._signature) {
+      root.querySelectorAll("ha-form").forEach((form, i) => (form.data = look(this._config.entities[i])));
+      return;
+    }
+    this._signature = signature;
+    root.innerHTML = "";
+    this._config.entities.forEach((entry, index) => {
+      const block = document.createElement("div");
+      block.className = "object";
+      const label = this._hass.states[entry.entity]?.attributes.friendly_name || entry.entity;
+      block.innerHTML = `<div class="head"><span>${escapeHtml(label)}</span>${
+        index ? `<button type="button" class="up">↑ ${escapeHtml(t.up)}</button>` : ""
+      }</div>`;
+      block.querySelector(".up")?.addEventListener("click", () => {
+        const entities = [...this._config.entities];
+        [entities[index - 1], entities[index]] = [entities[index], entities[index - 1]];
+        this._emit({ ...this._config, entities });
+      });
+      const fields = [
+        { name: "name", selector: { text: {} } },
+        { name: "icon", selector: { icon: {} } },
+        { name: "color", selector: { ui_color: {} } },
+      ];
+      block.append(
+        this._form(look(entry), fields, (values) => {
+          const entities = [...this._config.entities];
+          const next = { ...entities[index], ...values };
+          // Empty fields fall back to the defaults and are not saved.
+          for (const key of ["name", "icon", "color"]) if (!next[key]) delete next[key];
+          entities[index] = next;
+          this._emit({ ...this._config, entities });
+        }),
+      );
+      root.append(block);
+    });
+  }
+
+  _render() {
+    if (!this._hass || !this._config || !customElements.get("ha-form")) return;
+    if (!this.shadowRoot) this._build();
+    else this._generalForm.data = this._general();
+    this._renderList();
+    this._renderLooks();
+  }
+}
+
+customElements.define("daybands-card", DayBandsCard);
+customElements.define("daybands-card-editor", DayBandsCardEditor);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "daybands-card",
+  name: "Day Bands",
+  description: "Time bands for any Home Assistant object, by day and by week.",
+  documentationURL: "https://github.com/giannisigalotti/ha-daybands",
+});
+
+// Pure functions, for the tests.
+DayBandsCard.logic = { copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS };

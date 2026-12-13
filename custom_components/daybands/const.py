@@ -6,6 +6,9 @@ DOMAIN = "daybands"
 STORAGE_KEY = DOMAIN
 STORAGE_VERSION = 1
 
+FRONTEND_FILE = "daybands-card.js"
+FRONTEND_URL = f"/{DOMAIN}/{FRONTEND_FILE}"
+
 # Domains switched on at the start of a band and off at its end.
 BAND_DOMAINS = ("switch", "light", "fan", "input_boolean", "valve")
 # Domains only run, once, at a given time.

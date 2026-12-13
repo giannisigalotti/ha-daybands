@@ -3,7 +3,7 @@
   "name": "Day Bands",
   "codeowners": ["@giannisigalotti"],
   "config_flow": true,
-  "dependencies": ["persistent_notification"],
+  "dependencies": ["frontend", "http", "persistent_notification", "websocket_api"],
   "documentation": "https://github.com/giannisigalotti/ha-daybands",
   "integration_type": "service",
   "iot_class": "calculated",

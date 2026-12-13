@@ -1,0 +1,39 @@
+"""Day Bands: schedule any Home Assistant object with time bands."""
+
+from __future__ import annotations
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.start import async_at_started
+
+from .const import DOMAIN
+from .engine import Engine, store_of
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+type DayBandsConfigEntry = ConfigEntry[Engine]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: DayBandsConfigEntry) -> bool:
+    """Start the engine once Home Assistant has started."""
+    engine = Engine(hass)
+    await engine.async_load()
+    entry.runtime_data = engine
+    entry.async_on_unload(engine.async_stop)
+    entry.async_on_unload(
+        hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, engine.async_config_changed)
+    )
+    entry.async_on_unload(async_at_started(hass, engine.async_start))
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: DayBandsConfigEntry) -> bool:
+    """Unload (the engine is stopped by its callback)."""
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: DayBandsConfigEntry) -> None:
+    """Delete the saved programs of an integration that is removed."""
+    await store_of(hass).async_remove()

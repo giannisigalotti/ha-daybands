@@ -1,0 +1,3 @@
+Disegni di riferimento (non sono codice del progetto): quattro schermate per telefono, con dati di esempio.
+schermate.html si apre nel browser; schermate.png è la stessa cosa come immagine.
+1. Vista d'insieme.  2. Oggetto acceso/spento: fasce.  3. Script o scena: solo quando.  4. Scelta degli oggetti nella card.

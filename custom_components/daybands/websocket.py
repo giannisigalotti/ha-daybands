@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from homeassistant.components import websocket_api
@@ -11,13 +12,18 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
-from .const import DOMAIN
-from .engine import Engine
+from .const import DOMAIN, MAX_DAYS_AHEAD
+from .engine import Engine, Refused, User
 from .presets import PresetError
 from .schedule import validate_program, week_sun_times
 
 WS_SUBSCRIBE = f"{DOMAIN}/subscribe"
 WS_SAVE = f"{DOMAIN}/save"
+WS_AGENDA = f"{DOMAIN}/agenda"
+WS_EVENT_SAVE = f"{DOMAIN}/event_save"
+WS_EVENT_DELETE = f"{DOMAIN}/event_delete"
+WS_SKIP = f"{DOMAIN}/skip"
+WS_ALLOWED_SAVE = f"{DOMAIN}/allowed_save"
 WS_PRESETS = f"{DOMAIN}/presets"
 WS_PRESET_SAVE = f"{DOMAIN}/preset_save"
 WS_PRESET_DELETE = f"{DOMAIN}/preset_delete"
@@ -32,6 +38,11 @@ def async_register(hass: HomeAssistant) -> None:
     """Register the commands."""
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_save)
+    websocket_api.async_register_command(hass, ws_agenda)
+    websocket_api.async_register_command(hass, ws_event_save)
+    websocket_api.async_register_command(hass, ws_event_delete)
+    websocket_api.async_register_command(hass, ws_skip)
+    websocket_api.async_register_command(hass, ws_allowed_save)
     websocket_api.async_register_command(hass, ws_presets)
     websocket_api.async_register_command(hass, ws_preset_save)
     websocket_api.async_register_command(hass, ws_preset_delete)
@@ -112,6 +123,158 @@ async def ws_save(
         connection.send_error(msg["id"], "invalid", str(err))
         return
     connection.send_result(msg["id"], engine.describe(entity_id))
+
+
+def _user(connection: websocket_api.ActiveConnection) -> User:
+    user = connection.user
+    return User(user.id, user.name or "", user.is_admin)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_AGENDA,
+        vol.Optional("days", default=14): vol.All(
+            int, vol.Range(min=1, max=MAX_DAYS_AHEAD + 31)
+        ),
+    }
+)
+@callback
+def ws_agenda(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send what happens from today on, now and after every change."""
+    if (engine := _engine(hass)) is None:
+        connection.send_error(msg["id"], "not_loaded", "Integration not loaded")
+        return
+    user = _user(connection)
+
+    @callback
+    def send() -> None:
+        connection.send_message(
+            websocket_api.event_message(
+                msg["id"],
+                {
+                    "occurrences": engine.agenda(msg["days"]),
+                    "allowed": engine.allowed,
+                    "user": {"id": user.id, "admin": user.admin},
+                },
+            )
+        )
+
+    connection.subscriptions[msg["id"]] = engine.async_listen(send)
+    connection.send_result(msg["id"])
+    send()
+
+
+async def _change(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    action: Callable[[Engine, User], Awaitable[Any]],
+) -> None:
+    """Run a change of the engine, turning refusals into errors."""
+    if (engine := _engine(hass)) is None:
+        connection.send_error(msg["id"], "not_loaded", "Integration not loaded")
+        return
+    try:
+        result = await action(engine, _user(connection))
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+    except Refused as err:
+        connection.send_error(msg["id"], str(err), "Not allowed")
+    else:
+        connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_EVENT_SAVE,
+        vol.Required("event"): dict,
+        vol.Optional("event_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_event_save(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Add or change a one-off event; the engine checks who may."""
+    await _change(
+        hass,
+        connection,
+        msg,
+        lambda engine, user: engine.async_save_event(
+            msg["event"], user, msg.get("event_id")
+        ),
+    )
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): WS_EVENT_DELETE, vol.Required("event_id"): str}
+)
+@websocket_api.async_response
+async def ws_event_delete(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete a one-off event; the engine checks who may."""
+    await _change(
+        hass,
+        connection,
+        msg,
+        lambda engine, user: engine.async_delete_event(msg["event_id"], user),
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_SKIP,
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("key"): str,
+        vol.Required("skipped"): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_skip(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Skip one occurrence, or put it back. Every user may."""
+    await _change(
+        hass,
+        connection,
+        msg,
+        lambda engine, user: engine.async_skip(
+            msg["entity_id"], msg["key"], msg["skipped"], user
+        ),
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_ALLOWED_SAVE,
+        vol.Required("allowed"): {cv.entity_id: vol.All(int, vol.Range(0, 1440))},
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_allowed_save(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Choose where everybody may add events."""
+    await _change(
+        hass,
+        connection,
+        msg,
+        lambda engine, user: engine.async_set_allowed(msg["allowed"]),
+    )
 
 
 @websocket_api.websocket_command({vol.Required("type"): WS_PRESETS})

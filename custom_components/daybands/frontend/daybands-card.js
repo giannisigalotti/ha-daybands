@@ -12,6 +12,8 @@ const DOMAINS = {
   scene: { color: "#b39ddb", icon: "mdi:palette" },
 };
 const RUN_DOMAINS = ["script", "scene"];
+// What a condition can look at: things that are on or off. Sensors come first.
+const CONDITION_DOMAINS = ["binary_sensor", "input_boolean", "schedule", "switch", "light", "fan"];
 
 const TEXTS = {
   en: {
@@ -38,6 +40,18 @@ const TEXTS = {
     hand: "Switched off by hand",
     resumes: { later: (time) => `: resumes at ${time}`, tomorrow: ": resumes tomorrow", day: (name) => `: resumes on ${name}` },
     waiting: "Not available: will be switched on when it is back",
+    skipped: (time, name, state) => `Skipped at ${time}: ${name} is ${state}`,
+    states: { on: "on", off: "off", unavailable: "not available" },
+    ifText: (name, state) => `if ${name} is ${state}`,
+    condition: {
+      title: "Only if",
+      add: "Only if…",
+      remove: "Remove",
+      is: { on: "is on", off: "is off" },
+      hint: "Checked when the band starts. If it is not true, the band is skipped.",
+      runHint: "Checked at that time. If it is not true, nothing is run.",
+      now: (state) => `now ${state}`,
+    },
     stuck: "Could not be switched off: check it",
     edit: {
       back: "All",
@@ -51,6 +65,7 @@ const TEXTS = {
       time: "Time",
       offset: "Offset, minutes",
       duration: "Duration",
+      minutes: "min",
       modeTime: "Time",
       sunModes: "Sunrise or sunset…",
       remove: "Delete",
@@ -139,6 +154,8 @@ const TEXTS = {
       bands: "bands",
       run: "runs",
       domains: {
+        binary_sensor: "binary sensor",
+        schedule: "schedule helper",
         switch: "switch",
         light: "light",
         fan: "fan",
@@ -173,6 +190,18 @@ const TEXTS = {
     hand: "Spento a mano",
     resumes: { later: (time) => `: riprende alle ${time}`, tomorrow: ": riprende domani", day: (name) => `: riprende ${name}` },
     waiting: "Non disponibile: si accende quando torna",
+    skipped: (time, name, state) => `Saltata alle ${time}: ${name} ${state === "non disponibile" ? "non è" : "è"} ${state === "non disponibile" ? "disponibile" : state}`,
+    states: { on: "acceso", off: "spento", unavailable: "non disponibile" },
+    ifText: (name, state) => `se ${name} è ${state}`,
+    condition: {
+      title: "Solo se",
+      add: "Solo se…",
+      remove: "Togli",
+      is: { on: "è acceso", off: "è spento" },
+      hint: "Si controlla quando la fascia comincia. Se non è vero, la fascia salta.",
+      runHint: "Si controlla a quell'ora. Se non è vero, non si esegue.",
+      now: (state) => `ora ${state}`,
+    },
     stuck: "Non è stato possibile spegnerlo: controllalo",
     edit: {
       back: "Tutti",
@@ -186,6 +215,7 @@ const TEXTS = {
       time: "Ora",
       offset: "Scarto, minuti",
       duration: "Durata",
+      minutes: "min",
       modeTime: "Ora",
       sunModes: "Alba o tramonto…",
       remove: "Elimina",
@@ -274,6 +304,8 @@ const TEXTS = {
       bands: "a fasce",
       run: "si esegue",
       domains: {
+        binary_sensor: "sensore binario",
+        schedule: "helper programma",
         switch: "interruttore",
         light: "luce",
         fan: "ventilatore",
@@ -433,8 +465,18 @@ const nowIn = (timeZone, date = new Date()) => {
   };
 };
 
+const stateWord = (state, t) => t.states[state] || t.states.unavailable;
+
+// The condition of an item in words, or nothing.
+const conditionText = (item, t, nameOf) =>
+  item.only_if ? t.ifText(nameOf(item.only_if.entity_id), stateWord(item.only_if.state, t)) : "";
+
 // The line under an object the engine could not treat as programmed.
-const statusText = (program, timeZone, t, date = new Date()) => {
+const statusText = (program, timeZone, t, date = new Date(), nameOf = (id) => id) => {
+  if (program.status === "skipped") {
+    const { at, entity_id: entity, state } = program.skipped;
+    return t.skipped(clock(nowIn(timeZone, new Date(at)).minutes), nameOf(entity), stateWord(state, t));
+  }
   if (program.status !== "hand") return program.status ? t[program.status] : "";
   if (!program.resumes) return t.hand;
   const now = nowIn(timeZone, date);
@@ -461,10 +503,19 @@ const track = (marks, now) => {
 
 const SCALE = `<span class="scale"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></span>`;
 
-// Steps of the duration: 5 minutes up to an hour, then a quarter.
+// Buttons of the duration: single minutes up to 5, then fives up to an hour, then
+// quarters. A value typed by hand goes to the next of these.
 const stepDuration = (value, up) => {
-  const step = (up ? value >= 60 : value > 60) ? 15 : 5;
-  return up ? Math.min(DAY, value + step) : Math.max(value - step, Math.min(value, 5));
+  const at = up ? value : value - 1;
+  const step = at < 5 ? 1 : at < 60 ? 5 : 15;
+  const next = up ? (Math.floor(value / step) + 1) * step : (Math.ceil(value / step) - 1) * step;
+  return Math.max(1, Math.min(DAY, next));
+};
+
+// Minutes typed by hand, or null if they are not a duration.
+const typedDuration = (text) => {
+  const value = Number(text);
+  return Number.isInteger(value) && value >= 1 && value <= DAY ? value : null;
 };
 
 const newItem = (domain) => {
@@ -553,8 +604,24 @@ const overlapping = (lists) => {
   );
 };
 
-const linesOf = (items, t) =>
-  items.map((item) => describe({ item, from: item.mode === "time" ? item.start : null }, t)).join(" · ");
+const linesOf = (items, t, nameOf) =>
+  items
+    .map((item) => {
+      const text = describe({ item, from: item.mode === "time" ? item.start : null }, t);
+      return item.only_if ? `${text}, ${conditionText(item, t, nameOf)}` : text;
+    })
+    .join(" · ");
+
+// The entities that can be chosen as a condition of an object, by name.
+const conditions = (hass, self, search) => {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const nameOf = (id) => hass.states[id]?.attributes.friendly_name || id;
+  const rank = (id) => CONDITION_DOMAINS.indexOf(id.split(".")[0]);
+  return Object.keys(hass.states)
+    .filter((id) => rank(id) >= 0 && id !== self && !hass.entities?.[id]?.hidden)
+    .filter((id) => words.every((word) => `${nameOf(id)} ${id}`.toLowerCase().includes(word)))
+    .sort((a, b) => rank(a) - rank(b) || nameOf(a).localeCompare(nameOf(b)));
+};
 
 const STYLE = `
   :host { display: block; --db-muted: color-mix(in srgb, var(--primary-text-color) 60%, var(--secondary-text-color));
@@ -625,8 +692,15 @@ const STYLE = `
   .stepper { display: flex; align-items: center; gap: 8px; }
   .stepper button { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--divider-color); font-size: 20px; }
   .value { min-width: 64px; text-align: center; font-size: 20px; font-weight: 700; }
+  input.minutes { font: inherit; font-size: 20px; font-weight: 700; width: 68px; min-height: 44px; box-sizing: border-box; text-align: center;
+    color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 12px; -moz-appearance: textfield; }
+  input.minutes::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   input[type="time"] { font: inherit; font-size: 20px; font-weight: 700; color: var(--primary-text-color); background: var(--card-background-color);
     border: 1px solid var(--divider-color); border-radius: 12px; padding: 8px 10px; min-height: 44px; }
+  .cond { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--divider-color); padding-top: 12px; }
+  .chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 14px;
+    border-radius: 12px; border: 1px solid var(--divider-color); font-weight: 600; text-align: left; }
+  .choice button[data-act="cond-state"][aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color); }
   .week-days { display: flex; gap: 4px; }
   .week-days button { flex: 1; min-width: 0; height: 40px; border-radius: 20px; border: 1px solid var(--divider-color); font-weight: 600; }
   .add { min-height: 48px; border-radius: 14px; border: 1px dashed var(--secondary-text-color); }
@@ -745,7 +819,9 @@ class DayBandsCard extends HTMLElement {
     this._subscription = this._hass.connection.subscribeMessage(
       (data) => {
         if (request !== this._request) return;
+        const first = !this._data;
         this._data = data;
+        if (first && this._config.open) return this._open(this._config.open);
         // Changed elsewhere and nothing to lose: the open object follows.
         const draft = this._draft;
         if (draft && !draft.dirty && !draft.saving) this._load(draft, data.programs[draft.entry.entity]);
@@ -792,7 +868,15 @@ class DayBandsCard extends HTMLElement {
     if (this._view === "day") {
       const marks = marksOf(items, day, sun);
       empty = !marks.length;
-      times = empty ? t.nothing : marks.map((mark) => describe(mark, t)).join(" · ");
+      times = empty
+        ? t.nothing
+        : marks
+            .map((mark) => {
+              const text = describe(mark, t);
+              // What runs on from yesterday has already passed its condition.
+              return mark.item.only_if && !mark.spill ? `${text}, ${conditionText(mark.item, t, this._stateName)}` : text;
+            })
+            .join(" · ");
       body = `<span class="rows">${track(marks, day === now.day ? now.minutes : null)}${SCALE}</span>`;
     } else {
       empty = !items.length;
@@ -804,7 +888,7 @@ class DayBandsCard extends HTMLElement {
         )
         .join("")}${SCALE}</span>`;
     }
-    const note = object.missing ? t.missing : statusText(program, this._hass.config.time_zone, t);
+    const note = object.missing ? t.missing : statusText(program, this._hass.config.time_zone, t, new Date(), this._stateName);
     const suspended = !program.enabled && items.length;
     return `<div class="object${empty || !program.enabled ? " dim" : ""}" style="--object:${object.color}"
       data-open="${escapeHtml(entry.entity)}" role="button" tabindex="0">
@@ -829,6 +913,14 @@ class DayBandsCard extends HTMLElement {
       <ha-icon icon="${this._hideIdle ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon>${
         this._hideIdle ? `<span>${idle}</span>` : ""
       }</button>`;
+  }
+
+  // The name Home Assistant gives to any entity.
+  _stateName = (entity) => this._hass.states[entity]?.attributes.friendly_name || entity;
+
+  _whenText(item, t) {
+    const days = daysText(item.days, t);
+    return item.only_if ? `${days} · ${conditionText(item, t, this._stateName)}` : days;
   }
 
   get _canEdit() {
@@ -895,7 +987,7 @@ class DayBandsCard extends HTMLElement {
     const off = draft.saving ? "disabled" : "";
     if (draft.open !== index) {
       return `<button class="row-item" data-act="open" data-item="${index}" aria-expanded="false" ${off}>
-        <span><span class="big">${escapeHtml(summary(item, t))}</span><span class="times">${escapeHtml(daysText(item.days, t))}</span></span>
+        <span><span class="big">${escapeHtml(summary(item, t))}</span><span class="times">${escapeHtml(this._whenText(item, t))}</span></span>
         <span class="chevron" aria-hidden="true">›</span></button>`;
     }
     const button = (act, value, pressed, label, extra = "") =>
@@ -920,12 +1012,29 @@ class DayBandsCard extends HTMLElement {
         ${button("remove", "", null, e.remove, 'class="remove"')}</div>
       ${modes}
       ${start}
-      ${item.kind === "band" ? stepper(e.duration, "duration", length(item.duration)) : ""}
+      ${
+        item.kind === "band"
+          ? `<div class="bar"><span class="label">${escapeHtml(e.duration)}</span>
+              <span class="stepper">${button("duration", -1, null, "−")}<input class="minutes" type="number" inputmode="numeric" min="1" max="${DAY}"
+                data-item="${index}" value="${item.duration}" aria-label="${escapeHtml(e.duration)}" ${off}><span class="label">${escapeHtml(e.minutes)}</span>${button("duration", 1, null, "+")}</span></div>`
+          : ""
+      }
       <div class="week-days">${t.letters
         .map((letter, day) => button("toggle-day", day, item.days[day], letter, `aria-label="${escapeHtml(t.days[day])}"`))
         .join("")}</div>
       ${item.days.some(Boolean) ? "" : `<div class="note">${escapeHtml(e.noDay)}</div>`}
       ${sunny ? "" : `<button class="link" data-act="modes" ${off}>${escapeHtml(e.sunModes)}</button>`}
+      ${
+        item.only_if
+          ? `<div class="cond"><div class="bar"><span class="label">${escapeHtml(t.condition.title)}</span>
+              ${button("cond-remove", "", null, t.condition.remove, 'class="remove"')}</div>
+              <button class="chip" data-act="cond-open" data-item="${index}" ${off}><span>${escapeHtml(this._stateName(item.only_if.entity_id))}</span><span class="chevron" aria-hidden="true">›</span></button>
+              <div class="choice">${["on", "off"]
+                .map((state) => button("cond-state", state, item.only_if.state === state, t.condition.is[state]))
+                .join("")}</div>
+              <div class="hint">${escapeHtml(item.kind === "band" ? t.condition.hint : t.condition.runHint)}</div></div>`
+          : button("cond-open", "", null, t.condition.add, 'class="link"')
+      }
     </div>`;
   }
 
@@ -939,7 +1048,7 @@ class DayBandsCard extends HTMLElement {
     const run = RUN_DOMAINS.includes(domain);
     const admin = this._canEdit;
     const off = draft.saving ? "disabled" : "";
-    const note = object.missing ? t.missing : statusText(object.program, this._hass.config.time_zone, t);
+    const note = object.missing ? t.missing : statusText(object.program, this._hass.config.time_zone, t, new Date(), this._stateName);
     const dots = admin ? this._dots() : "";
     const copyable = this._targets(entry.entity).length && draft.items.length;
     const action = (act, label, disabled = false) =>
@@ -971,10 +1080,12 @@ class DayBandsCard extends HTMLElement {
       : draft.items
           .map(
             (item) => `<div class="row-item"><span><span class="big">${escapeHtml(summary(item, t))}</span>
-              <span class="times">${escapeHtml(daysText(item.days, t))}</span></span></div>`,
+              <span class="times">${escapeHtml(this._whenText(item, t))}</span></span></div>`,
           )
           .join("");
-    return `<div class="bar"><button class="back" data-act="back">‹ ${escapeHtml(e.back)}</button>${dots}</div>
+    // Opened on one object by the calendar: the way back is its own.
+    const back = this._config.open ? "<span></span>" : `<button class="back" data-act="back">‹ ${escapeHtml(e.back)}</button>`;
+    return `<div class="bar">${back}${dots}</div>
       ${sheet}${head}
       ${note ? `<div class="note">${escapeHtml(note)}</div>` : ""}
       ${run ? `<div class="hint">${escapeHtml(e.isRun[domain])}</div>` : ""}
@@ -1032,7 +1143,7 @@ class DayBandsCard extends HTMLElement {
         const mark = result === "ok" ? "ok" : result ? "ko" : "";
         const text =
           result === "ok"
-            ? `${t.copy.saved} · ${linesOf(job.itemsFor(entity), t) || t.copy.none}`
+            ? `${t.copy.saved} · ${linesOf(job.itemsFor(entity), t, this._stateName) || t.copy.none}`
             : result
               ? t.edit.errors[result]
               : t.copy.running;
@@ -1045,6 +1156,34 @@ class DayBandsCard extends HTMLElement {
 
   _nameOf(entity) {
     return this._object(this._entries.find((entry) => entry.entity === entity)).name;
+  }
+
+  // ----- Condition -----
+
+  _conditionList() {
+    const t = textsOf(this._hass);
+    const found = conditions(this._hass, this._draft.entry.entity, this._panel.search);
+    return (
+      found
+        .slice(0, LISTED)
+        .map((id) => {
+          const state = stateWord(this._hass.states[id].state, t);
+          return `<button class="target" data-act="cond-pick" data-value="${escapeHtml(id)}">
+            <span class="title"><span class="name">${escapeHtml(this._stateName(id))}</span>
+            <span class="times">${escapeHtml(`${t.editor.domains[id.split(".")[0]]} · ${t.condition.now(state)}`)}</span></span></button>`;
+        })
+        .join("") + (found.length > LISTED ? `<div class="hint">${escapeHtml(t.editor.more)}</div>` : "")
+    );
+  }
+
+  _conditionHtml() {
+    const t = textsOf(this._hass);
+    const source = this._object(this._draft.entry);
+    return `<button class="back" data-act="panel-close">‹ ${escapeHtml(source.name)}</button>
+      <h2>${escapeHtml(t.condition.title)}</h2>
+      <input id="condition-search" class="field" type="search" value="${escapeHtml(this._panel.search)}"
+        placeholder="${escapeHtml(t.editor.search)}" aria-label="${escapeHtml(t.editor.search)}">
+      <div class="found" style="display:flex;flex-direction:column;gap:10px">${this._conditionList()}</div>`;
   }
 
   // ----- Copy -----
@@ -1103,7 +1242,7 @@ class DayBandsCard extends HTMLElement {
       if (items.some((i) => i.days.some(Boolean))) notes.push(c.days);
     }
     const lines = panel.sequence
-      ? panel.selected.map((e) => `<div>${escapeHtml(this._nameOf(e))}: ${escapeHtml(linesOf(this._copyItemsFor(e), t))}</div>`).join("")
+      ? panel.selected.map((e) => `<div>${escapeHtml(this._nameOf(e))}: ${escapeHtml(linesOf(this._copyItemsFor(e), t, this._stateName))}</div>`).join("")
       : "";
     const choice = (value, label, on) =>
       `<button data-act="copy-mode" data-value="${value}" aria-pressed="${on}">${escapeHtml(label)}</button>`;
@@ -1112,7 +1251,7 @@ class DayBandsCard extends HTMLElement {
         <div class="choice">${choice("same", c.same, !panel.sequence)}${choice("sequence", c.sequence, panel.sequence)}</div>`
       : "";
     return `${back}<h2>${escapeHtml(c.title)}</h2>
-      <div class="hint">${escapeHtml(c.from(source.name))}: ${escapeHtml(linesOf(items, t))}</div>
+      <div class="hint">${escapeHtml(c.from(source.name))}: ${escapeHtml(linesOf(items, t, this._stateName))}</div>
       <div class="label">${escapeHtml(c.to)}</div>${targets.join("")}
       ${how}
       <div class="panel-box">${bars}${SCALE}
@@ -1233,7 +1372,7 @@ class DayBandsCard extends HTMLElement {
           let text;
           if (!apply.jobs.has(entity)) text = p.notIncluded;
           else if (!will) text = t.missing;
-          else text = linesOf(apply.itemsFor(entity), t) || p.cleared;
+          else text = linesOf(apply.itemsFor(entity), t, this._stateName) || p.cleared;
           return `<div class="target" style="${will ? "" : "opacity:.5"}"><span class="tick ${will ? "on" : ""}">${will ? "✓" : ""}</span>
             <span class="title"><span class="name">${escapeHtml(this._nameOf(entity))}</span><span class="times">${escapeHtml(text)}</span></span></div>`;
         })
@@ -1258,7 +1397,7 @@ class DayBandsCard extends HTMLElement {
     }
     const rows = this._programsShown()
       .map((preset) => {
-        const text = preset.scope === "object" ? linesOf(preset.objects[0].items, t) : p.count(preset.objects.length);
+        const text = preset.scope === "object" ? linesOf(preset.objects[0].items, t, this._stateName) : p.count(preset.objects.length);
         return `<div class="target"><span class="title"><span class="name">${escapeHtml(preset.name)}</span>
           <span class="times">${escapeHtml(text)}</span></span>
           <button class="small" data-act="programs-load" data-value="${escapeHtml(preset.id)}">${escapeHtml(p.load)}</button>
@@ -1276,6 +1415,11 @@ class DayBandsCard extends HTMLElement {
       panel.selected = panel.selected.includes(value)
         ? panel.selected.filter((e) => e !== value)
         : [...panel.selected, value];
+    } else if (act === "cond-pick") {
+      const item = this._draft.items[panel.index];
+      item.only_if = { entity_id: value, state: item.only_if?.state || "on" };
+      this._changed();
+      this._panel = null;
     } else if (act === "copy-mode") panel.sequence = value === "sequence";
     else if (act === "copy-run") {
       panel.itemsFor = (entity) => this._copyItemsFor(entity);
@@ -1313,7 +1457,9 @@ class DayBandsCard extends HTMLElement {
     const draft = this._draft;
     const index = Number(button.dataset.item);
     const item = draft.items[index];
-    if (act === "back") this._leave();
+    if (act === "cond-open") {
+      this._panel = { type: "condition", index, search: "" };
+    } else if (act === "back") this._leave();
     else if (act === "save") return this._save();
     else if (act === "undo") this._load(draft, this._data.programs[draft.entry.entity]);
     else if (act === "open") {
@@ -1333,6 +1479,8 @@ class DayBandsCard extends HTMLElement {
       else if (act === "duration") item.duration = stepDuration(item.duration, value > 0);
       else if (act === "offset") item.start = Math.max(-720, Math.min(720, item.start + 5 * Number(value)));
       else if (act === "mode") setMode(item, value);
+      else if (act === "cond-state") item.only_if.state = value;
+      else if (act === "cond-remove") delete item.only_if;
       this._changed();
     }
     this._render();
@@ -1340,15 +1488,27 @@ class DayBandsCard extends HTMLElement {
 
   _input(event) {
     const input = event.target;
+    if (input.id === "condition-search") {
+      this._panel.search = input.value;
+      this.shadowRoot.querySelector(".found").innerHTML = this._conditionList();
+      return;
+    }
     if (input.id === "program-name") {
       this._panel.name = input.value;
       this.shadowRoot.querySelector('[data-act="programs-save"]').disabled = !input.value.trim() || !this._panel.list;
       return;
     }
-    if (!this._draft || input.type !== "time" || !input.value) return;
+    if (!this._draft || !["time", "number"].includes(input.type) || !input.value) return;
     const item = this._draft.items[Number(input.dataset.item)];
-    const [hours, minutes] = input.value.split(":").map(Number);
-    item.start = hours * 60 + minutes;
+    if (input.type === "number") {
+      // Half typed or out of range: the last good value stays.
+      const duration = typedDuration(input.value);
+      if (duration === null) return;
+      item.duration = duration;
+    } else {
+      const [hours, minutes] = input.value.split(":").map(Number);
+      item.start = hours * 60 + minutes;
+    }
     this._changed();
     // No full redraw: it would close the picker.
     this.shadowRoot.querySelector(".foot").hidden = false;
@@ -1378,7 +1538,8 @@ class DayBandsCard extends HTMLElement {
     else if (this._error) body = `<div class="note">${escapeHtml(t[this._error])}</div>`;
     else if (!this._data) body = `<div class="hint">${escapeHtml(t.loading)}</div>`;
     else if (this._panel || this._draft) {
-      const panel = this._panel?.type === "copy" ? this._copyHtml() : this._panel ? this._programsHtml() : this._detailHtml();
+      const panels = { copy: () => this._copyHtml(), programs: () => this._programsHtml(), condition: () => this._conditionHtml() };
+      const panel = this._panel ? panels[this._panel.type]() : this._detailHtml();
       this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>${panel}</ha-card>`;
       return;
     } else {
@@ -1630,6 +1791,9 @@ class DayBandsCardEditor extends HTMLElement {
   }
 }
 
+// Shared with the calendar card, which is in its own file.
+DayBandsCard.shared = { DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching };
+
 customElements.define("daybands-card", DayBandsCard);
 customElements.define("daybands-card-editor", DayBandsCardEditor);
 
@@ -1642,4 +1806,4 @@ window.customCards.push({
 });
 
 // Pure functions, for the tests.
-DayBandsCard.logic = { copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS };
+DayBandsCard.logic = { typedDuration, conditions, conditionText, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS };

@@ -417,3 +417,85 @@ async def test_band_moved_into_the_future(house: House) -> None:
     assert house.take() == [OFF]
     await house.goto("2026-12-13 08:00")
     assert house.take() == [ON]
+
+
+RAIN = "binary_sensor.rain"
+DRY = {"only_if": {"entity_id": RAIN, "state": "off"}}
+
+
+async def test_condition_true_at_start(house: House) -> None:
+    await house.set(RAIN, "off")
+    await house.start()
+    await house.program(LAMP, {**band("09:00", 30), **DRY})
+    await house.goto("2026-12-13 09:10")
+    # What happens to the condition during the band does not matter.
+    await house.set(RAIN, "on")
+    await house.goto("2026-12-13 09:30")
+    assert house.take() == [ON, OFF]
+
+
+async def test_condition_false_skips_for_good(house: House) -> None:
+    await house.set(RAIN, "on")
+    await house.start()
+    await house.program(LAMP, {**band("09:00", 30), **DRY}, always_off=True)
+    await house.goto("2026-12-13 09:10")
+    state = house.engine.describe(LAMP)
+    assert state["status"] == "skipped"
+    assert (state["skipped"]["entity_id"], state["skipped"]["state"]) == (RAIN, "on")
+    await house.set(RAIN, "off")
+    # Switched on by hand meanwhile: a skipped band leaves it alone.
+    await house.set(LAMP, "on")
+    await house.goto("2026-12-13 10:00")
+    assert house.take() == []
+    assert house.engine.describe(LAMP)["status"] == "skipped"
+    await house.goto("2026-12-14 09:00")
+    assert house.engine.describe(LAMP)["status"] is None
+
+
+async def test_condition_unknown_skips(house: House) -> None:
+    await house.start()
+    await house.program(LAMP, {**band("09:00", 30), **DRY})
+    await house.goto("2026-12-13 10:00")
+    assert house.take() == []
+    assert house.engine.describe(LAMP)["skipped"]["state"] == "unavailable"
+
+
+async def test_skipped_band_does_not_keep_another_on(house: House) -> None:
+    await house.set(RAIN, "on")
+    await house.start()
+    await house.program(LAMP, band("09:00", 30), {**band("09:15", 60), **DRY})
+    await house.goto("2026-12-13 11:00")
+    assert house.take() == [ON, OFF]
+
+
+async def test_skip_survives_restart(house: House) -> None:
+    await house.set(RAIN, "on")
+    await house.start()
+    await house.program(LAMP, {**band("09:00", 60), **DRY})
+    await house.goto("2026-12-13 09:10")
+    house.stop()
+    await house.set(RAIN, "off")
+    await house.start()
+    await house.goto("2026-12-13 11:00")
+    assert house.take() == []
+
+
+async def test_condition_changed_during_band(house: House) -> None:
+    await house.set(RAIN, "on")
+    await house.start()
+    await house.program(LAMP, band("07:30", 60))
+    assert house.take() == [ON]
+    await house.program(LAMP, {**band("07:30", 60), **DRY})
+    assert house.take() == [OFF]
+
+
+async def test_condition_of_a_run(house: House) -> None:
+    await house.set(RAIN, "on")
+    await house.start()
+    await house.program("script.water", {**run("09:00"), **DRY})
+    await house.goto("2026-12-13 09:01")
+    assert house.take() == []
+    assert house.engine.describe("script.water")["status"] == "skipped"
+    await house.set(RAIN, "off")
+    await house.goto("2026-12-14 09:01")
+    assert house.take() == ["turn_on script.water"]

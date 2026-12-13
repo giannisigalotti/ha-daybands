@@ -16,7 +16,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from . import websocket
-from .const import DOMAIN, FRONTEND_FILE, FRONTEND_URL
+from .const import CALENDAR_FILE, CALENDAR_URL, DOMAIN, FRONTEND_FILE, FRONTEND_URL
 from .engine import Engine, store_of
 from .presets import presets_store_of
 
@@ -26,16 +26,18 @@ type DayBandsConfigEntry = ConfigEntry[Engine]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the WebSocket API and the card."""
+    """Register the WebSocket API and the cards."""
     websocket.async_register(hass)
     integration = await async_get_integration(hass, DOMAIN)
-    path = Path(__file__).parent / "frontend" / FRONTEND_FILE
+    cards = ((FRONTEND_URL, FRONTEND_FILE), (CALENDAR_URL, CALENDAR_FILE))
+    paths = [(url, Path(__file__).parent / "frontend" / name) for url, name in cards]
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(FRONTEND_URL, str(path), cache_headers=False)]
+        [StaticPathConfig(url, str(path), cache_headers=False) for url, path in paths]
     )
-    # The file fingerprint makes browsers load a new card after every update.
-    digest = await hass.async_add_executor_job(_fingerprint, path)
-    add_extra_js_url(hass, f"{FRONTEND_URL}?v={integration.version}-{digest}")
+    for url, path in paths:
+        # The file fingerprint makes browsers load a new card after every update.
+        digest = await hass.async_add_executor_job(_fingerprint, path)
+        add_extra_js_url(hass, f"{url}?v={integration.version}-{digest}")
     return True
 
 

@@ -1,0 +1,96 @@
+"""The pure functions of the calendar card, run with node."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
+
+FRONTEND = Path(__file__).parents[1] / "custom_components/daybands/frontend"
+HARNESS = """
+const registry = {};
+globalThis.HTMLElement = class {};
+globalThis.window = globalThis;
+globalThis.customElements = {
+  define: (name, cls) => (registry[name] = cls),
+  get: (name) => registry[name],
+  whenDefined: () => Promise.resolve(),
+};
+require(process.argv[1]);
+require(process.argv[2]);
+setImmediate(() => {
+  const { monthCells, shiftMonth, daysNeeded, byDay, whenText, actionsFor, TEXTS } = registry["daybands-calendar-card"].logic;
+  const zone = "Europe/Rome";
+  const at = (start, end, more = {}) => ({ start, end, event_id: null, event: null, skipped_by: null, suspended: false, ...more });
+  const night = at("2026-12-12T22:00:00+00:00", "2026-12-13T02:00:00+00:00");
+  const morning = at("2026-12-13T06:00:00+00:00", "2026-12-13T06:10:00+00:00");
+  const run = at("2026-12-14T22:00:00+00:00", "2026-12-14T22:00:00+00:00");
+  const once = { ...morning, event_id: "x", event: { user_id: "anna" } };
+  const before = Date.parse("2026-12-13T00:00:00Z");
+  const admin = { id: "a", admin: true };
+  const anna = { id: "anna", admin: false };
+  const bob = { id: "bob", admin: false };
+  const cells = monthCells("2026-12");
+  console.log(JSON.stringify({
+    cells: [cells.length, cells[0], cells[cells.length - 1], monthCells("2027-02").length],
+    months: [shiftMonth("2026-12", 1), shiftMonth("2026-01", -1)],
+    days: [daysNeeded("2026-12-13", null), daysNeeded("2026-12-13", "2026-12"), daysNeeded("2026-12-13", "2027-01")],
+    byDay: [...byDay([night, morning, run], zone, "2026-12-13")].map(([d, l]) => [d, l.length]),
+    when: [whenText(night, zone, TEXTS.it, "2026-12-13"), whenText(night, zone, TEXTS.it), whenText(morning, zone, TEXTS.it, "2026-12-13"), whenText(run, zone, TEXTS.it)],
+    actions: [
+      actionsFor(morning, anna, before), actionsFor(morning, admin, before),
+      actionsFor(once, anna, before), actionsFor(once, bob, before), actionsFor(once, admin, before),
+      actionsFor({ ...morning, skipped_by: "Anna" }, bob, before), actionsFor({ ...morning, suspended: true }, admin, before),
+      actionsFor(once, anna, Date.parse(once.end)), actionsFor(morning, admin, Date.parse(morning.end)),
+    ],
+    same: JSON.stringify(Object.keys(TEXTS.en)) === JSON.stringify(Object.keys(TEXTS.it)),
+  }));
+});
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_logic() -> None:
+    out = json.loads(
+        subprocess.run(
+            [
+                "node",
+                "-e",
+                HARNESS,
+                str(FRONTEND / "daybands-card.js"),
+                str(FRONTEND / "daybands-calendar-card.js"),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    )
+    assert out["cells"] == [
+        35,
+        {"date": "2026-11-30", "out": True},
+        {"date": "2027-01-03", "out": True},
+        28,
+    ]
+    assert out["months"] == ["2027-01", "2025-12"]
+    assert out["days"] == [7, 22, 50]
+    # What runs since yesterday is shown under today.
+    assert out["byDay"] == [["2026-12-13", 2], ["2026-12-14", 1]]
+    assert out["when"] == [
+        "fino alle 03:00",
+        "23:00 per 4h",
+        "07:00 per 10′",
+        "esegue alle 23:00",
+    ]
+    assert out["actions"] == [
+        ["skip"],
+        ["skip", "program"],
+        ["skip", "edit", "delete"],
+        ["skip"],
+        ["skip", "edit", "delete"],
+        ["unskip"],
+        ["program"],
+        [],
+        ["program"],
+    ]
+    assert out["same"]

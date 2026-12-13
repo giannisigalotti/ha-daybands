@@ -6,7 +6,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.daybands.const import DOMAIN, FRONTEND_URL
+from custom_components.daybands.const import CALENDAR_URL, DOMAIN, FRONTEND_URL
 
 from .conftest import band
 
@@ -25,6 +25,7 @@ async def test_subscribe(hass: HomeAssistant, hass_ws_client, hass_client) -> No
     engine = result["result"].runtime_data
     await hass.async_block_till_done()
 
+    assert (await (await hass_client()).get(CALENDAR_URL)).status == 200
     response = await (await hass_client()).get(FRONTEND_URL)
     assert response.status == 200
     assert "daybands-card" in await response.text()
@@ -43,6 +44,7 @@ async def test_subscribe(hass: HomeAssistant, hass_ws_client, hass_client) -> No
         "items": [],
         "status": None,
         "resumes": None,
+        "skipped": None,
     }
     assert len(event["sun"]) == 7
     assert 16 * 60 < event["sun"][6]["sunset"] < 24 * 60
@@ -175,3 +177,52 @@ async def test_saved_programs(
     await hass.config_entries.async_remove(result["result"].entry_id)
     await hass.async_block_till_done()
     assert f"{DOMAIN}.presets" not in hass_storage
+
+
+async def test_agenda_for_everybody(
+    hass: HomeAssistant, hass_ws_client, hass_read_only_access_token
+) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    reader = await hass_ws_client(hass, hass_read_only_access_token)
+
+    async def call(client, **message) -> dict:
+        await client.send_json_auto_id(message)
+        return await client.receive_json()
+
+    tomorrow = (dt_util.now() + timedelta(days=1)).date().isoformat()
+    event = {
+        "entity_id": "light.a",
+        "date": tomorrow,
+        "mode": "time",
+        "start": 600,
+        "duration": 10,
+    }
+    refused = await call(reader, type="daybands/event_save", event=event)
+    assert refused["error"]["code"] == "not_allowed"
+    no = await call(reader, type="daybands/allowed_save", allowed={"light.a": 60})
+    assert no["error"]["code"] == "unauthorized"
+    admin = await hass_ws_client(hass)
+    allow = {"light.a": 60}
+    assert (await call(admin, type="daybands/allowed_save", allowed=allow))["success"]
+    saved = await call(reader, type="daybands/event_save", event=event)
+    assert saved["success"]
+
+    assert (await call(reader, type="daybands/agenda"))["success"]
+    agenda = (await reader.receive_json())["event"]
+    assert agenda["allowed"] == allow
+    assert not agenda["user"]["admin"]
+    (only,) = agenda["occurrences"]
+    assert only["event_id"] == saved["result"]
+    await call(
+        admin,
+        type="daybands/skip",
+        entity_id="light.a",
+        key=only["key"],
+        skipped=True,
+    )
+    agenda = (await reader.receive_json())["event"]
+    assert agenda["occurrences"][0]["skipped_by"]

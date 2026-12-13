@@ -8,11 +8,27 @@ STORAGE_VERSION = 1
 
 FRONTEND_FILE = "daybands-card.js"
 FRONTEND_URL = f"/{DOMAIN}/{FRONTEND_FILE}"
+CALENDAR_FILE = "daybands-calendar-card.js"
+CALENDAR_URL = f"/{DOMAIN}/{CALENDAR_FILE}"
 
 # Domains switched on at the start of a band and off at its end.
 BAND_DOMAINS = ("switch", "light", "fan", "input_boolean", "valve")
 # Domains only run, once, at a given time.
 RUN_DOMAINS = ("script", "scene")
+
+# Domains a condition of an item can look at: they are either on or off.
+CONDITION_DOMAINS = (
+    "binary_sensor",
+    "input_boolean",
+    "switch",
+    "light",
+    "fan",
+    "schedule",
+)
+
+# Limits of the one-off events.
+MAX_EVENTS = 500
+MAX_DAYS_AHEAD = 366
 
 # Minutes after a switch-off at which the result is checked. Every check but the
 # last one sends the command again; the last one gives up and notifies.

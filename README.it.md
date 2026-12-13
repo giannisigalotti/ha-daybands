@@ -18,6 +18,7 @@ luci, pompe, ventilatori. A script e scene dai un orario. È Home Assistant a es
 - **A orario** (eseguiti una volta): `script`, `scene`.
 - Vista **Giorno** e vista **Settimana**, dove i giorni uguali stanno su una sola riga.
 - Orari fissi oppure **alba e tramonto** con scarto; fasce anche a cavallo della mezzanotte.
+- **Solo se**: una fascia parte solo se un sensore o un interruttore è acceso, o spento.
 - **Copia** su altri oggetti della card, agli stessi orari o in sequenza.
 - **Programmi salvati** di un oggetto o di tutta la card.
 - Si può sospendere il programma di un oggetto e nascondere quelli che non hanno nulla in programma.
@@ -34,6 +35,30 @@ Il motore agisce **solo all'inizio e alla fine** di una fascia: in mezzo non rip
 | Era già acceso quando comincia la fascia | alla fine non viene spento (stessa eccezione) |
 | Più fasce sovrapposte | resta acceso finché almeno una lo richiede |
 | Modifichi o sospendi durante una fascia | spegne ciò che aveva acceso e non è più richiesto |
+
+## Solo se
+Ogni fascia, script o scena può avere **una condizione**: un sensore binario, un helper, un interruttore, una luce o
+un ventilatore che deve essere **acceso** oppure **spento**. Per esempio: solo se *Pioggia* è spento, solo se
+*Giorno lavorativo* è acceso, solo se *Vacanza* è spento.
+
+- Si controlla **quando la fascia comincia**. Se non è vera, la fascia salta e non parte più tardi.
+- Se cambia durante la fascia non succede nulla: **non ferma l'acqua se comincia a piovere**.
+- Se l'oggetto della condizione non è disponibile, la fascia salta.
+- La card dice quale fascia di oggi è saltata e perché.
+- Se servono più condizioni, uniscile in un sensore di Home Assistant.
+
+## La card Calendario
+`custom:daybands-calendar-card` mostra che cosa succede giorno per giorno: l'**agenda** dei prossimi sette giorni e il
+**mese**. Si aggiunge alla plancia come la card Day Bands (*Day Bands calendar*).
+
+- **Eventi di una volta:** su una data precisa, con inizio, durata, una nota e "Solo se". Passata la giornata si
+  cancellano da soli.
+- **Salta questa volta:** toglie una sola ripetizione, o un evento. Lo possono fare tutti, si vede chi è stato e si
+  può annullare. Se è in corso, l'oggetto si spegne.
+- **Chi può aggiungere** (menu ⋯, solo amministratore): scegli gli oggetti su cui anche gli altri utenti possono
+  creare eventi, e la durata massima. Ognuno modifica e cancella i propri. I programmi settimanali restano
+  dell'amministratore. I permessi li controlla l'integrazione, non la card.
+- Un oggetto con il programma sospeso non esegue nemmeno gli eventi di una volta.
 
 ## Riavvii e dispositivi irraggiungibili
 

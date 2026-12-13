@@ -41,3 +41,19 @@ Punti da chiarire quando se ne parla:
   settimana) e una regola per cancellarli quando sono passati;
 - tutti gli oggetti programmati, senza sceglierli card per card;
 - che cosa vince se un evento una tantum si sovrappone a una fascia stabile.
+
+## Condizione "Solo se" (13/12/2026)
+Disegno in `design/solo-se.png`. Una condizione per elemento (oggetto acceso o spento), controllata solo
+all'inizio; se non è vera o l'oggetto non è disponibile l'elemento salta. Fermare a metà fascia è lasciato fuori.
+Provato e scartato: la card sopra il motore di `scheduler-component` (ramo `prova-scheduler`): lo spegnimento perso
+non si recupera e una fine legata al tramonto non supera mezzanotte. Si tiene il motore nostro.
+
+## Calendario ed eventi singoli (13/12/2026)
+Disegno in `design/calendario.png`. Seconda card con agenda e mese; eventi "una volta" e "salta questa volta".
+- "Salta" (e il suo annullo) lo possono fare **tutti** gli utenti; si vede chi l'ha fatto.
+- Gli eventi singoli degli utenti normali: solo sugli oggetti abilitati dall'amministratore, entro una durata
+  massima; ognuno modifica e cancella i propri. I programmi settimanali restano dell'amministratore.
+- Il controllo dei permessi lo fa il motore, non la card.
+- La durata si può scrivere al minuto (anche 2 o 13).
+- Limiti: al massimo 500 eventi singoli, fino a un anno avanti. Il massimo per gli utenti vale anche per eventi
+  attaccati uno all'altro. Un oggetto sospeso non esegue nemmeno gli eventi singoli.

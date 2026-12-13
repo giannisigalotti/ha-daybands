@@ -18,6 +18,7 @@ lights, pumps, fans. Give scripts and scenes a time to run. Home Assistant does 
 - **Runs** (once, at a given time): `script`, `scene`.
 - **Day** view and **Week** view, where identical days share a row.
 - Fixed times or **sunrise and sunset** with offset; bands can cross midnight.
+- **Only if**: a band starts only if a sensor or a switch is on, or off.
 - **Copy** to other objects of the card, with the same times or in sequence.
 - **Saved programs** for one object or for a whole card.
 - Suspend the schedule of an object, and hide those with nothing scheduled.
@@ -34,6 +35,28 @@ The engine acts **only at the start and at the end** of a band: in between it re
 | It was already on when the band starts | it is not switched off at the end (same exception) |
 | Overlapping bands | it stays on while at least one asks for it |
 | You change or suspend the schedule during a band | what it had switched on and is no longer wanted is switched off |
+
+## Only if
+Every band, script or scene can have **one condition**: a binary sensor, a helper, a switch, a light or a fan that
+has to be **on** or **off**. For example: only if *Rain* is off, only if *Workday* is on, only if *Holiday* is off.
+
+- It is checked **when the band starts**. If it is not true, the band is skipped and does not start later.
+- What happens to it during the band changes nothing: **water is not stopped if it starts raining**.
+- If the object of the condition is not available, the band is skipped.
+- The card says which band of today was skipped, and why.
+- If you need more than one condition, join them in a Home Assistant sensor.
+
+## The Calendar card
+`custom:daybands-calendar-card` shows what happens day by day: the **agenda** of the next seven days and the
+**month**. Add it to a dashboard like the Day Bands card (*Day Bands calendar*).
+
+- **One-off events:** on a date, with start, duration, a note and "Only if". They are removed once their day is over.
+- **Skip this time:** leaves out a single repetition, or an event. Everybody may do it, it shows who did, and it can be
+  undone. If it is running, the object is switched off.
+- **Who may add** (⋯ menu, administrators only): choose the objects on which other users may create events too, and the
+  longest duration. Everybody changes and deletes their own. Weekly schedules stay with the administrator. Permissions
+  are checked by the integration, not by the card.
+- An object whose schedule is suspended does not run one-off events either.
 
 ## Restarts and unreachable devices
 

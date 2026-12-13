@@ -1,0 +1,829 @@
+// Day Bands calendar card: what happens day by day, one-off events and skips.
+// The helpers are those of the Day Bands card, taken once it is defined.
+// Everything is kept inside a function: the two files share no names.
+(() => {
+
+const TEXTS = {
+  en: {
+    title: "Calendar",
+    agenda: "Agenda",
+    month: "Month",
+    loading: "Loading…",
+    notLoaded: "Add the Day Bands integration first.",
+    failed: "Could not read the calendar.",
+    today: "Today",
+    tomorrow: "Tomorrow",
+    nothing: "Nothing scheduled",
+    add: "+ Add",
+    back: "Calendar",
+    once: "once",
+    skippedBy: (name) => `skipped by ${name}`,
+    leftOut: (name) => `skipped: ${name}`,
+    suspended: "suspended",
+    for: "for",
+    runs: "runs at",
+    until: "until",
+    newTitle: "New event",
+    editTitle: "Change the event",
+    what: "What",
+    when: "When",
+    date: "Date…",
+    start: "Start",
+    duration: "Duration",
+    minutes: "min",
+    note: "Note",
+    optional: "optional",
+    longest: (name, time) => `${name}: ${time} at most.`,
+    choose: "Choose what to switch on.",
+    save: "Save",
+    skip: "Skip this time",
+    unskip: "Do not skip it any more",
+    edit: "Change",
+    remove: "Delete",
+    program: "Open the weekly schedule",
+    skipHint: "Only this time is left out. Everybody may do it, and it can be undone.",
+    running: "It is running: skipping switches it off.",
+    over: "It is over.",
+    weekly: "every week",
+    addedBy: (name) => `added by ${name}`,
+    confirmRemove: "Delete this event?",
+    monthHint: "Dots: weekly schedules. Circle: one-off events.",
+    more: "More",
+    permissions: "Who may add",
+    permissionsHint: "Objects on which everybody may create one-off events, and for how long at most. Only administrators see this page.",
+    most: "Longest, minutes",
+    search: "Search in Home Assistant…",
+    errors: {
+      past: "That moment has already passed.",
+      too_far: "Too far ahead: one year at most.",
+      too_many: "There are too many events already.",
+      not_allowed: "You may not add events on this object.",
+      too_long: "Longer than allowed, also counting the events attached to it.",
+      unauthorized: "Only who made it, or an administrator, may do this.",
+      not_found: "It is not there any more.",
+      invalid: "A value is not valid.",
+      failed: "It did not work.",
+    },
+    editor: { title: "Title", view: "First view" },
+  },
+  it: {
+    title: "Calendario",
+    agenda: "Agenda",
+    month: "Mese",
+    loading: "Lettura…",
+    notLoaded: "Aggiungi prima l'integrazione Day Bands.",
+    failed: "Lettura del calendario non riuscita.",
+    today: "Oggi",
+    tomorrow: "Domani",
+    nothing: "Niente in programma",
+    add: "+ Aggiungi",
+    back: "Calendario",
+    once: "una volta",
+    skippedBy: (name) => `saltata da ${name}`,
+    leftOut: (name) => `saltata: ${name}`,
+    suspended: "sospeso",
+    for: "per",
+    runs: "esegue alle",
+    until: "fino alle",
+    newTitle: "Nuovo evento",
+    editTitle: "Modifica l'evento",
+    what: "Cosa",
+    when: "Quando",
+    date: "Data…",
+    start: "Inizio",
+    duration: "Durata",
+    minutes: "min",
+    note: "Nota",
+    optional: "facoltativa",
+    longest: (name, time) => `${name}: al massimo ${time}.`,
+    choose: "Scegli che cosa accendere.",
+    save: "Salva",
+    skip: "Salta questa volta",
+    unskip: "Non saltarla più",
+    edit: "Modifica",
+    remove: "Elimina",
+    program: "Apri il programma settimanale",
+    skipHint: "Salta solo questa volta. Lo possono fare tutti, e si può annullare.",
+    running: "È in corso: saltandola si spegne.",
+    over: "È già passata.",
+    weekly: "ogni settimana",
+    addedBy: (name) => `aggiunto da ${name}`,
+    confirmRemove: "Eliminare questo evento?",
+    monthHint: "Puntini: programmi settimanali. Cerchio: eventi di una volta.",
+    more: "Altro",
+    permissions: "Chi può aggiungere",
+    permissionsHint: "Oggetti su cui tutti possono creare eventi di una volta, e per quanto al massimo. Solo l'amministratore vede questa pagina.",
+    most: "Massimo, minuti",
+    search: "Cerca in Home Assistant…",
+    errors: {
+      past: "Quel momento è già passato.",
+      too_far: "Troppo avanti: al massimo un anno.",
+      too_many: "Ci sono già troppi eventi.",
+      not_allowed: "Su questo oggetto non puoi aggiungere eventi.",
+      too_long: "Più lungo del consentito, contando anche gli eventi attaccati.",
+      unauthorized: "Lo può fare solo chi l'ha creato, o un amministratore.",
+      not_found: "Non c'è più.",
+      invalid: "Un valore non è valido.",
+      failed: "Operazione non riuscita.",
+    },
+    editor: { title: "Titolo", view: "Vista iniziale" },
+  },
+};
+
+const AGENDA_DAYS = 7;
+const MONTHS_AHEAD = 11;
+
+const define = (shared) => {
+  const { DOMAINS, RUN_DOMAINS, DAY, STYLE, escapeHtml, clock, length, cssColor, nowIn, capital } = shared;
+  const { conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, LISTED } = shared;
+
+  const textsFor = (hass) => TEXTS[(hass?.locale?.language || hass?.language || "en").slice(0, 2)] || TEXTS.en;
+
+  // Dates are "YYYY-MM-DD" in the zone of Home Assistant; arithmetic is done in UTC.
+  const toUtc = (date) => new Date(`${date}T00:00:00Z`);
+  const addDays = (date, days) => new Date(toUtc(date).getTime() + days * 86400000).toISOString().slice(0, 10);
+  const daysBetween = (from, to) => Math.round((toUtc(to) - toUtc(from)) / 86400000);
+  const weekdayOf = (date) => (toUtc(date).getUTCDay() + 6) % 7;
+  const dateText = (date, language, options) =>
+    new Intl.DateTimeFormat(language, { timeZone: "UTC", ...options }).format(toUtc(date));
+
+  // The 4 to 6 weeks that show a month, Monday first. `month` is "YYYY-MM".
+  const monthCells = (month) => {
+    const first = `${month}-01`;
+    const start = addDays(first, -weekdayOf(first));
+    const cells = [];
+    for (let i = 0; i < 42; i++) {
+      const date = addDays(start, i);
+      if (i % 7 === 0 && i && date.slice(0, 7) !== month) break;
+      cells.push({ date, out: date.slice(0, 7) !== month });
+    }
+    return cells;
+  };
+
+  const shiftMonth = (month, by) => {
+    const date = toUtc(`${month}-01`);
+    date.setUTCMonth(date.getUTCMonth() + by);
+    return date.toISOString().slice(0, 7);
+  };
+
+  // How many days, today included, are needed to fill the view.
+  const daysNeeded = (today, month) => {
+    if (!month) return AGENDA_DAYS;
+    const cells = monthCells(month);
+    return Math.max(AGENDA_DAYS, daysBetween(today, cells[cells.length - 1].date) + 1);
+  };
+
+  // Occurrences by local day; what still runs from yesterday is under today.
+  const byDay = (occurrences, timeZone, today) => {
+    const days = new Map();
+    for (const occurrence of occurrences) {
+      let { date } = nowIn(timeZone, new Date(occurrence.start));
+      if (date < today) date = today;
+      if (!days.has(date)) days.set(date, []);
+      days.get(date).push(occurrence);
+    }
+    return new Map([...days].sort(([a], [b]) => a.localeCompare(b)));
+  };
+
+  const whenText = (occurrence, timeZone, t, date) => {
+    const start = nowIn(timeZone, new Date(occurrence.start));
+    const minutes = Math.round((Date.parse(occurrence.end) - Date.parse(occurrence.start)) / 60000);
+    if (!minutes) return `${t.runs} ${clock(start.minutes)}`;
+    if (date && start.date < date) return `${t.until} ${clock(nowIn(timeZone, new Date(occurrence.end)).minutes)}`;
+    return `${clock(start.minutes)} ${t.for} ${length(minutes)}`;
+  };
+
+  const isOver = (occurrence, now) => Math.max(Date.parse(occurrence.start), Date.parse(occurrence.end)) <= now;
+
+  // What this user may do with an occurrence. The engine checks it again.
+  const actionsFor = (occurrence, user, now = Date.now()) => {
+    const weekly = !occurrence.event_id;
+    const program = weekly && user.admin ? ["program"] : [];
+    if (isOver(occurrence, now)) return program;
+    const skip = occurrence.suspended ? [] : [occurrence.skipped_by ? "unskip" : "skip"];
+    const mine = !weekly && (user.admin || occurrence.event.user_id === user.id);
+    return [...skip, ...(mine ? ["edit", "delete"] : []), ...program];
+  };
+
+  const EXTRA = `
+    .ev { display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; padding: 10px 12px; border-radius: 14px; background: var(--db-surface); }
+    .ev.off .icon, .ev.off .title { opacity: .55; }
+    .tag { flex: none; max-width: 45%; font-size: 11px; font-weight: 600; border-radius: 10px; padding: 3px 8px; background: var(--primary-color); color: var(--text-primary-color); }
+    .tag.warn { background: var(--warning-color); color: #1c1c1c; }
+    h4 { margin: 8px 0 0; font-size: 13px; color: var(--db-muted); }
+    .nav { display: flex; justify-content: space-between; align-items: center; }
+    .nav button { width: 44px; height: 44px; font-size: 22px; }
+    .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+    .grid .letter { width: auto; }
+    .grid button { height: 44px; border-radius: 10px; font-size: 14px; border: 1px solid transparent; }
+    .grid button.today { border-color: var(--primary-text-color); }
+    .grid button[aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color); }
+    .grid .out { visibility: hidden; }
+    .dots-row { display: flex; justify-content: center; align-items: center; gap: 3px; height: 8px; }
+    .dots-row i { width: 5px; height: 5px; border-radius: 3px; }
+    .dots-row i.ring { width: 4px; height: 4px; border: 2px solid currentColor; border-radius: 5px; }
+    .when button { font-size: 14px; }
+    .text { font: inherit; box-sizing: border-box; min-height: 44px; padding: 8px 12px; border-radius: 12px; min-width: 0; flex: 1;
+      color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); }
+    .list { display: flex; flex-direction: column; gap: 8px; }
+    .list .target[aria-pressed="true"] { outline: 1px solid var(--primary-color); }
+    .menu { border-radius: 14px; padding: 0 14px; background: var(--db-surface); }
+    .menu button { display: block; width: 100%; min-height: 48px; text-align: left; }
+    .menu button + button { border-top: 1px solid var(--divider-color); }
+    .menu button.remove { color: var(--error-color); }
+    .allow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--db-surface); }
+    .allow input.minutes { width: 76px; font-size: 16px; }
+  `;
+
+  class DayBandsCalendarCard extends HTMLElement {
+    static getStubConfig() {
+      return {};
+    }
+
+    static getConfigForm() {
+      const lang = document.querySelector("home-assistant")?.hass;
+      const t = textsFor(lang);
+      return {
+        schema: [
+          { name: "title", selector: { text: {} } },
+          {
+            name: "view",
+            selector: { select: { mode: "dropdown", options: [{ value: "agenda", label: t.agenda }, { value: "month", label: t.month }] } },
+          },
+        ],
+        computeLabel: (field) => t.editor[field.name],
+      };
+    }
+
+    setConfig(config) {
+      this._config = { view: "agenda", ...config };
+      this._view = this._config.view === "month" ? "month" : "agenda";
+      this._unsubscribe();
+      this._data = null;
+      this._page = null;
+      this._month = null;
+      this._selected = null;
+      this._menu = false;
+      if (this._hass) this._subscribe();
+    }
+
+    set hass(hass) {
+      const first = !this._hass;
+      this._hass = hass;
+      if (this._child) this._child.hass = hass;
+      if (first) this._subscribe();
+    }
+
+    getCardSize() {
+      return 8;
+    }
+
+    connectedCallback() {
+      this._timer = setInterval(() => this._tick(), 60000);
+      if (this._hass && !this._subscription) this._subscribe();
+    }
+
+    disconnectedCallback() {
+      clearInterval(this._timer);
+      this._unsubscribe();
+    }
+
+    get _today() {
+      return nowIn(this._hass.config.time_zone).date;
+    }
+
+    _tick() {
+      if (this._data && this._today !== this._date) this._subscribe();
+      else this._refresh();
+    }
+
+    _refresh() {
+      if (this.shadowRoot?.activeElement?.tagName === "INPUT" || this._page?.type === "program") return;
+      this._render();
+    }
+
+    _unsubscribe() {
+      this._request = (this._request || 0) + 1;
+      this._subscription?.then((unsubscribe) => unsubscribe()).catch(() => {});
+      this._subscription = null;
+    }
+
+    _subscribe() {
+      if (!this._config) return;
+      this._unsubscribe();
+      this._error = null;
+      this._date = this._today;
+      this._month ||= this._date.slice(0, 7);
+      this._days = daysNeeded(this._date, this._view === "month" ? this._month : null);
+      this._render();
+      const request = this._request;
+      this._subscription = this._hass.connection.subscribeMessage(
+        (data) => {
+          if (request !== this._request) return;
+          this._data = data;
+          this._refresh();
+        },
+        { type: "daybands/agenda", days: this._days },
+      );
+      this._subscription.catch((err) => {
+        if (request !== this._request) return;
+        this._subscription = null;
+        this._error = err?.code === "not_loaded" || err?.code === "unknown_command" ? "notLoaded" : "failed";
+        this._render();
+      });
+    }
+
+    // ----- Pieces -----
+
+    _look(entity) {
+      const domain = entity.split(".")[0];
+      const state = this._hass.states[entity];
+      return {
+        name: state?.attributes.friendly_name || entity,
+        icon: state?.attributes.icon || DOMAINS[domain].icon,
+        color: cssColor(null, DOMAINS[domain].color),
+      };
+    }
+
+    _stateName = (entity) => this._hass.states[entity]?.attributes.friendly_name || entity;
+
+    _iconHtml(entity) {
+      const { icon, color } = this._look(entity);
+      return `<span class="icon" style="--object:${color}"><ha-icon icon="${escapeHtml(icon)}"></ha-icon></span>`;
+    }
+
+    _occurrenceHtml(occurrence, date, clickable = true) {
+      const t = textsFor(this._hass);
+      const base = textsOf(this._hass);
+      const parts = [whenText(occurrence, this._hass.config.time_zone, t, date)];
+      if (occurrence.only_if) parts.push(conditionText(occurrence, base, this._stateName));
+      if (occurrence.event?.note) parts.push(occurrence.event.note);
+      else if (occurrence.event) parts.push(occurrence.event.user_name);
+      let tag = occurrence.event_id ? `<span class="tag">${escapeHtml(t.once)}</span>` : "";
+      let off = true;
+      if (occurrence.skipped_by !== null) tag = `<span class="tag warn">${escapeHtml(t.skippedBy(occurrence.skipped_by))}</span>`;
+      else if (occurrence.left_out) tag = `<span class="tag warn">${escapeHtml(t.leftOut(this._stateName(occurrence.left_out.entity_id)))}</span>`;
+      else if (occurrence.suspended) tag = `<span class="tag warn">${escapeHtml(t.suspended)}</span>`;
+      else off = isOver(occurrence, Date.now());
+      const element = clickable ? "button" : "div";
+      const act = clickable ? `data-act="show" data-value="${escapeHtml(`${occurrence.entity_id}|${occurrence.key}`)}"` : "";
+      return `<${element} class="ev${off ? " off" : ""}" ${act}>${this._iconHtml(occurrence.entity_id)}
+        <span class="title"><span class="name">${escapeHtml(this._look(occurrence.entity_id).name)}</span>
+        <span class="times">${escapeHtml(parts.join(" · "))}</span></span>${tag}</${element}>`;
+    }
+
+    _dayTitle(date) {
+      const t = textsFor(this._hass);
+      const language = this._hass.locale?.language || "en";
+      const text = dateText(date, language, { weekday: "long", day: "numeric", month: "long" });
+      const away = daysBetween(this._today, date);
+      if (away === 0) return `${t.today}, ${text}`;
+      if (away === 1) return `${t.tomorrow}, ${text}`;
+      return capital(text);
+    }
+
+    // Who is not an administrator adds only where it was allowed.
+    get _canAdd() {
+      return this._data.user.admin || Object.keys(this._data.allowed).length > 0;
+    }
+
+    _addButton() {
+      return this._canAdd ? `<button class="panel-save" data-act="new">${escapeHtml(textsFor(this._hass).add)}</button>` : "";
+    }
+
+    _agendaHtml() {
+      const t = textsFor(this._hass);
+      const today = this._today;
+      const last = addDays(today, AGENDA_DAYS - 1);
+      const days = byDay(this._data.occurrences, this._hass.config.time_zone, today);
+      const list = [...days]
+        .filter(([date]) => date <= last)
+        .map(
+          ([date, occurrences]) =>
+            `<h4>${escapeHtml(this._dayTitle(date))}</h4>${occurrences.map((o) => this._occurrenceHtml(o, date)).join("")}`,
+        )
+        .join("");
+      return `${list || `<div class="hint">${escapeHtml(t.nothing)}</div>`}${this._addButton()}`;
+    }
+
+    _monthHtml() {
+      const t = textsFor(this._hass);
+      const base = textsOf(this._hass);
+      const today = this._today;
+      const language = this._hass.locale?.language || "en";
+      const days = byDay(this._data.occurrences, this._hass.config.time_zone, today);
+      const selected = this._selected && this._selected.slice(0, 7) === this._month ? this._selected
+        : this._month === today.slice(0, 7) ? today : `${this._month}-01`;
+      const cells = monthCells(this._month)
+        .map(({ date, out }) => {
+          const found = out ? [] : days.get(date) || [];
+          const colors = [...new Set(found.filter((o) => !o.event_id).map((o) => this._look(o.entity_id).color))];
+          const dots = colors.slice(0, 3).map((color) => `<i style="background:${color}"></i>`).join("");
+          const ring = found.some((o) => o.event_id) ? `<i class="ring"></i>` : "";
+          return `<button class="${out ? "out" : ""} ${date === today ? "today" : ""}" data-act="day" data-value="${date}"
+            aria-pressed="${date === selected}" aria-label="${escapeHtml(this._dayTitle(date))}" ${out ? "disabled" : ""}>
+            ${Number(date.slice(8))}<span class="dots-row">${dots}${ring}</span></button>`;
+        })
+        .join("");
+      const nav = (by, label, disabled) =>
+        `<button data-act="month" data-value="${by}" ${disabled ? "disabled" : ""}>${label}</button>`;
+      const current = today.slice(0, 7);
+      const shown = days.get(selected) || [];
+      return `<div class="nav">${nav(-1, "‹", this._month <= current)}
+        <b>${escapeHtml(capital(dateText(`${this._month}-01`, language, { month: "long", year: "numeric" })))}</b>
+        ${nav(1, "›", this._month >= shiftMonth(current, MONTHS_AHEAD))}</div>
+        <div class="grid">${base.letters.map((letter) => `<span class="letter">${letter}</span>`).join("")}${cells}</div>
+        <div class="hint">${escapeHtml(t.monthHint)}</div>
+        <h4>${escapeHtml(this._dayTitle(selected))}</h4>
+        ${shown.map((o) => this._occurrenceHtml(o, selected)).join("") || `<div class="hint">${escapeHtml(t.nothing)}</div>`}
+        ${selected >= today ? this._addButton() : ""}`;
+    }
+
+    // ----- One occurrence -----
+
+    _find(id) {
+      return this._data.occurrences.find((o) => `${o.entity_id}|${o.key}` === id);
+    }
+
+    _backButton() {
+      return `<button class="back" data-act="back">‹ ${escapeHtml(textsFor(this._hass).back)}</button>`;
+    }
+
+    _errorHtml() {
+      const t = textsFor(this._hass);
+      return this._page?.error ? `<div class="note" role="alert">${escapeHtml(t.errors[this._page.error])}</div>` : "";
+    }
+
+    _showHtml() {
+      const t = textsFor(this._hass);
+      const occurrence = this._find(this._page.id);
+      if (!occurrence) return `${this._backButton()}<div class="hint">${escapeHtml(t.errors.not_found)}</div>`;
+      const now = Date.now();
+      const actions = actionsFor(occurrence, this._data.user, now);
+      const { date } = nowIn(this._hass.config.time_zone, new Date(occurrence.start));
+      const running = Date.parse(occurrence.start) <= now && now < Date.parse(occurrence.end);
+      const hints = [occurrence.event ? t.addedBy(occurrence.event.user_name) : t.weekly];
+      if (isOver(occurrence, now)) hints.push(t.over);
+      else if (running && actions.includes("skip")) hints.push(t.running);
+      else if (actions.includes("skip")) hints.push(t.skipHint);
+      const labels = { skip: t.skip, unskip: t.unskip, edit: t.edit, delete: t.remove, program: t.program };
+      const menu = actions
+        .map((act) => `<button data-act="${act}" class="${act === "delete" ? "remove" : ""}" ${this._page.busy ? "disabled" : ""}>${escapeHtml(labels[act])}</button>`)
+        .join("");
+      return `${this._backButton()}<h2>${escapeHtml(this._dayTitle(date))}</h2>
+        ${this._occurrenceHtml(occurrence, null, false)}
+        ${menu ? `<div class="menu">${menu}</div>` : ""}
+        <div class="hint">${escapeHtml(capital(hints.join(". ")))}</div>${this._errorHtml()}`;
+    }
+
+    // ----- New or changed event -----
+
+    // The objects this user may put in an event.
+    _choices(search) {
+      if (!this._data.user.admin) {
+        const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+        return Object.keys(this._data.allowed).filter(
+          (id) => this._hass.states[id] && words.every((word) => `${this._stateName(id)} ${id}`.toLowerCase().includes(word)),
+        );
+      }
+      // Those already in the calendar first.
+      const known = [...new Set(this._data.occurrences.map((o) => o.entity_id))].filter((id) => this._hass.states[id]);
+      return matching(this._hass, known, search);
+    }
+
+    _newForm(date) {
+      const now = nowIn(this._hass.config.time_zone);
+      const soon = Math.min(Math.ceil((now.minutes + 1) / 15) * 15, DAY - 1);
+      const choices = this._choices("");
+      const entity = choices.length === 1 ? choices[0] : null;
+      const page = { type: "form", event_id: null, entity, date: date || now.date, other: false, start: soon, duration: 60, note: "", only_if: null, search: "" };
+      this._fit(page);
+      return page;
+    }
+
+    _editForm(occurrence) {
+      const { event } = occurrence;
+      const start = nowIn(this._hass.config.time_zone, new Date(occurrence.start));
+      return {
+        type: "form",
+        event_id: occurrence.event_id,
+        entity: event.entity_id,
+        date: event.date,
+        other: true,
+        start: start.minutes,
+        duration: event.duration || 60,
+        note: event.note || "",
+        only_if: event.only_if ? { ...event.only_if } : null,
+        search: "",
+      };
+    }
+
+    // The longest duration this user may ask for.
+    _longest(entity) {
+      return this._data.user.admin || !entity ? DAY : this._data.allowed[entity] || DAY;
+    }
+
+    _fit(page) {
+      page.duration = Math.min(page.duration, this._longest(page.entity));
+    }
+
+    _choiceList() {
+      const t = textsFor(this._hass);
+      const base = textsOf(this._hass);
+      const page = this._page;
+      let found = this._choices(page.search);
+      if (page.entity) found = [page.entity, ...found.filter((id) => id !== page.entity)];
+      // With many objects only the first ones, until one searches.
+      const limit = page.search ? LISTED : 4;
+      return (
+        found
+          .slice(0, limit)
+          .map((id) => {
+            const on = id === page.entity;
+            return `<button class="target" data-act="entity" data-value="${escapeHtml(id)}" aria-pressed="${on}">${this._iconHtml(id)}
+              <span class="title"><span class="name">${escapeHtml(this._stateName(id))}</span>
+              <span class="times">${escapeHtml(base.editor.domains[id.split(".")[0]])}</span></span>${on ? "✓" : ""}</button>`;
+          })
+          .join("") + (found.length > limit ? `<div class="hint">${escapeHtml(base.editor.more)}</div>` : "")
+      );
+    }
+
+    _formHtml() {
+      const t = textsFor(this._hass);
+      const base = textsOf(this._hass);
+      const page = this._page;
+      const today = this._today;
+      const language = this._hass.locale?.language || "en";
+      const tomorrow = addDays(today, 1);
+      const saturday = addDays(today, (5 - weekdayOf(today) + 7) % 7 || 7);
+      const quick = [[today, t.today], [tomorrow, t.tomorrow]];
+      if (saturday !== tomorrow) quick.push([saturday, dateText(saturday, language, { weekday: "short", day: "numeric" })]);
+      const isQuick = !page.other && quick.some(([date]) => date === page.date);
+      const dates = quick
+        .map(([date, label]) => `<button data-act="date" data-value="${date}" aria-pressed="${isQuick && date === page.date}">${escapeHtml(capital(label))}</button>`)
+        .join("");
+      const run = page.entity && RUN_DOMAINS.includes(page.entity.split(".")[0]);
+      const longest = this._longest(page.entity);
+      const searchable = this._choices("").length > 4;
+      const condition = page.only_if
+        ? `<div class="cond"><div class="bar"><span class="label">${escapeHtml(base.condition.title)}</span>
+            <button class="remove" data-act="cond-remove">${escapeHtml(base.condition.remove)}</button></div>
+            <button class="chip" data-act="cond-open"><span>${escapeHtml(this._stateName(page.only_if.entity_id))}</span><span class="chevron">›</span></button>
+            <div class="choice">${["on", "off"]
+              .map((state) => `<button data-act="cond-state" data-value="${state}" aria-pressed="${page.only_if.state === state}">${escapeHtml(base.condition.is[state])}</button>`)
+              .join("")}</div></div>`
+        : `<button class="link" data-act="cond-open">${escapeHtml(base.condition.add)}</button>`;
+      return `${this._backButton()}<h2>${escapeHtml(page.event_id ? t.editTitle : t.newTitle)}</h2>
+        <div class="label">${escapeHtml(t.what)}</div>
+        ${searchable ? `<input id="choice-search" class="field" type="search" value="${escapeHtml(page.search)}" placeholder="${escapeHtml(t.search)}" aria-label="${escapeHtml(t.search)}">` : ""}
+        <div class="list choices">${this._choiceList()}</div>
+        <div class="label">${escapeHtml(t.when)}</div>
+        <div class="choice when">${dates}<button data-act="other-date" aria-pressed="${!isQuick}">${escapeHtml(t.date)}</button></div>
+        ${isQuick ? "" : `<input id="date" class="field" type="date" min="${today}" value="${page.date}" aria-label="${escapeHtml(t.when)}">`}
+        <label class="bar"><span class="label">${escapeHtml(t.start)}</span><input id="start" type="time" value="${clock(page.start)}"></label>
+        ${
+          run
+            ? ""
+            : `<div class="bar"><span class="label">${escapeHtml(t.duration)}</span><span class="stepper">
+              <button data-act="duration" data-value="-1">−</button>
+              <input id="duration" class="minutes" type="number" inputmode="numeric" min="1" max="${longest}" value="${page.duration}" aria-label="${escapeHtml(t.duration)}">
+              <span class="label">${escapeHtml(t.minutes)}</span><button data-act="duration" data-value="1">+</button></span></div>
+              ${longest < DAY ? `<div class="hint">${escapeHtml(t.longest(this._stateName(page.entity), length(longest)))}</div>` : ""}`
+        }
+        <label class="bar"><span class="label">${escapeHtml(t.note)}</span>
+          <input id="note" class="text" type="text" maxlength="60" placeholder="${escapeHtml(t.optional)}" value="${escapeHtml(page.note)}"></label>
+        ${condition}
+        ${this._errorHtml()}
+        ${page.entity ? "" : `<div class="hint">${escapeHtml(t.choose)}</div>`}
+        <button class="panel-save" data-act="save" ${page.entity && !page.busy ? "" : "disabled"}>${escapeHtml(t.save)}</button>`;
+    }
+
+    _eventOf(page) {
+      const event = { entity_id: page.entity, date: page.date, mode: "time", start: page.start, note: page.note.trim() };
+      if (!RUN_DOMAINS.includes(page.entity.split(".")[0])) event.duration = page.duration;
+      if (page.only_if) event.only_if = page.only_if;
+      return event;
+    }
+
+    // ----- Condition -----
+
+    _conditionList() {
+      const base = textsOf(this._hass);
+      const found = conditions(this._hass, this._page.form.entity, this._page.search);
+      return (
+        found
+          .slice(0, LISTED)
+          .map((id) => {
+            const state = stateWord(this._hass.states[id].state, base);
+            return `<button class="target" data-act="cond-pick" data-value="${escapeHtml(id)}">
+              <span class="title"><span class="name">${escapeHtml(this._stateName(id))}</span>
+              <span class="times">${escapeHtml(`${base.editor.domains[id.split(".")[0]]} · ${base.condition.now(state)}`)}</span></span></button>`;
+          })
+          .join("") + (found.length > LISTED ? `<div class="hint">${escapeHtml(base.editor.more)}</div>` : "")
+      );
+    }
+
+    _conditionHtml() {
+      const t = textsFor(this._hass);
+      const base = textsOf(this._hass);
+      return `<button class="back" data-act="cond-back">‹ ${escapeHtml(t.newTitle)}</button><h2>${escapeHtml(base.condition.title)}</h2>
+        <input id="condition-search" class="field" type="search" value="${escapeHtml(this._page.search)}"
+          placeholder="${escapeHtml(t.search)}" aria-label="${escapeHtml(t.search)}">
+        <div class="list found">${this._conditionList()}</div>`;
+    }
+
+    // ----- Who may add -----
+
+    _allowedRows() {
+      const t = textsFor(this._hass);
+      const base = textsOf(this._hass);
+      const page = this._page;
+      const first = [...new Set([...page.listed, ...Object.keys(page.allowed)])];
+      const found = matching(this._hass, first, page.search);
+      const limit = Math.max(page.search ? LISTED : first.length, 4);
+      return (
+        found
+          .slice(0, limit)
+          .map((id) => {
+            const on = id in page.allowed;
+            const run = RUN_DOMAINS.includes(id.split(".")[0]);
+            return `<div class="allow">${this._iconHtml(id)}<span class="title"><span class="name">${escapeHtml(this._stateName(id))}</span></span>
+              ${on && !run ? `<input class="minutes" type="number" inputmode="numeric" min="1" max="${DAY}" data-most="${escapeHtml(id)}" value="${page.allowed[id]}" aria-label="${escapeHtml(t.most)}"><span class="label">${escapeHtml(t.minutes)}</span>` : ""}
+              <button class="toggle" data-act="allow" data-value="${escapeHtml(id)}" role="switch" aria-checked="${on}" aria-label="${escapeHtml(this._stateName(id))}"></button></div>`;
+          })
+          .join("") + (found.length > limit ? `<div class="hint">${escapeHtml(base.editor.more)}</div>` : "")
+      );
+    }
+
+    _allowedHtml() {
+      const t = textsFor(this._hass);
+      return `${this._backButton()}<h2>${escapeHtml(t.permissions)}</h2><div class="hint">${escapeHtml(t.permissionsHint)}</div>
+        <input id="allowed-search" class="field" type="search" value="${escapeHtml(this._page.search)}" placeholder="${escapeHtml(t.search)}" aria-label="${escapeHtml(t.search)}">
+        <div class="list allowed">${this._allowedRows()}</div>${this._errorHtml()}
+        <button class="panel-save" data-act="allowed-save" ${this._page.busy ? "disabled" : ""}>${escapeHtml(t.save)}</button>`;
+    }
+
+    // ----- The weekly schedule of one object, in its own card -----
+
+    _showProgram(entity) {
+      this._page = { type: "program" };
+      this.shadowRoot.innerHTML = `<style>${STYLE}${EXTRA}</style>${this._backButton()}<div></div>`;
+      const card = document.createElement("daybands-card");
+      card.setConfig({ entities: [entity], open: entity, show_view_switch: false });
+      card.hass = this._hass;
+      this._child = card;
+      this.shadowRoot.lastElementChild.append(card);
+    }
+
+    // ----- Actions -----
+
+    // Run a command; on success go to the page given.
+    async _call(message, next = null) {
+      const page = this._page;
+      page.busy = true;
+      page.error = null;
+      this._render();
+      try {
+        await this._hass.callWS(message);
+        if (this._page === page) this._page = next;
+      } catch (err) {
+        page.error = textsFor(this._hass).errors[err?.code] ? err.code : "failed";
+      }
+      page.busy = false;
+      this._render();
+    }
+
+    _act(button) {
+      const { act, value } = button.dataset;
+      const page = this._page;
+      if (act === "menu") this._menu = !this._menu;
+      else if (act === "permissions") {
+        this._menu = false;
+        const listed = [...new Set(this._data.occurrences.map((o) => o.entity_id))];
+        this._page = { type: "allowed", allowed: { ...this._data.allowed }, listed, search: "" };
+      } else if (act === "back") {
+        this._child = null;
+        this._page = null;
+      } else if (act === "day") this._selected = value;
+      else if (act === "month") {
+        this._month = shiftMonth(this._month, Number(value));
+        if (daysNeeded(this._today, this._month) > this._days) return this._subscribe();
+      } else if (act === "show") this._page = { type: "show", id: value };
+      else if (act === "new") this._page = this._newForm(this._view === "month" ? this._selected : null);
+      else if (act === "skip" || act === "unskip") {
+        const { entity_id: entity, key } = this._find(page.id);
+        return this._call({ type: "daybands/skip", entity_id: entity, key, skipped: act === "skip" }, page);
+      } else if (act === "edit") this._page = this._editForm(this._find(page.id));
+      else if (act === "delete") {
+        if (!window.confirm(textsFor(this._hass).confirmRemove)) return;
+        return this._call({ type: "daybands/event_delete", event_id: this._find(page.id).event_id });
+      } else if (act === "program") return this._showProgram(this._find(page.id).entity_id);
+      else if (act === "entity") {
+        page.entity = value;
+        if (page.only_if?.entity_id === value) page.only_if = null;
+        this._fit(page);
+      } else if (act === "date") {
+        page.date = value;
+        page.other = false;
+      } else if (act === "other-date") page.other = true;
+      else if (act === "duration") page.duration = Math.min(stepDuration(page.duration, value > 0), this._longest(page.entity));
+      else if (act === "cond-open") this._page = { type: "condition", form: page, search: "" };
+      else if (act === "cond-back") this._page = page.form;
+      else if (act === "cond-pick") {
+        page.form.only_if = { entity_id: value, state: page.form.only_if?.state || "on" };
+        this._page = page.form;
+      } else if (act === "cond-state") page.only_if.state = value;
+      else if (act === "cond-remove") page.only_if = null;
+      else if (act === "save") {
+        const message = { type: "daybands/event_save", event: this._eventOf(page) };
+        if (page.event_id) message.event_id = page.event_id;
+        return this._call(message);
+      } else if (act === "allow") {
+        if (value in page.allowed) delete page.allowed[value];
+        else page.allowed[value] = RUN_DOMAINS.includes(value.split(".")[0]) ? 0 : 60;
+      } else if (act === "allowed-save") return this._call({ type: "daybands/allowed_save", allowed: page.allowed });
+      this._render();
+    }
+
+    _input(event) {
+      const input = event.target;
+      const page = this._page;
+      if (!page || page.type === "program") return;
+      if (input.id === "condition-search") {
+        page.search = input.value;
+        this.shadowRoot.querySelector(".found").innerHTML = this._conditionList();
+      } else if (input.id === "choice-search") {
+        page.search = input.value;
+        this.shadowRoot.querySelector(".choices").innerHTML = this._choiceList();
+      } else if (input.id === "allowed-search") {
+        page.search = input.value;
+        this.shadowRoot.querySelector(".allowed").innerHTML = this._allowedRows();
+      } else if (input.dataset.most) {
+        const minutes = typedDuration(input.value);
+        if (minutes !== null) page.allowed[input.dataset.most] = minutes;
+      } else if (input.id === "date") {
+        if (input.value) page.date = input.value;
+      } else if (input.id === "start") {
+        if (!input.value) return;
+        const [hours, minutes] = input.value.split(":").map(Number);
+        page.start = hours * 60 + minutes;
+      } else if (input.id === "duration") {
+        const minutes = typedDuration(input.value);
+        if (minutes !== null) page.duration = minutes;
+      } else if (input.id === "note") page.note = input.value;
+    }
+
+    _render() {
+      if (!this._config || !this._hass) return;
+      if (!this.shadowRoot) {
+        this.attachShadow({ mode: "open" });
+        this.shadowRoot.addEventListener("click", (event) => {
+          const button = event.target.closest("button[data-act], button[data-view]");
+          // What happens inside the weekly card is its own business.
+          if (!button || button.getRootNode() !== this.shadowRoot) return;
+          if (button.dataset.act) return this._act(button);
+          this._view = button.dataset.view;
+          if (this._view === "month" && daysNeeded(this._today, this._month) > this._days) this._subscribe();
+          else this._render();
+        });
+        this.shadowRoot.addEventListener("input", (event) => this._input(event));
+      }
+      if (this._page?.type === "program") return;
+      const t = textsFor(this._hass);
+      const page = this._page;
+      let body;
+      if (this._error) body = `<div class="note">${escapeHtml(t[this._error])}</div>`;
+      else if (!this._data) body = `<div class="hint">${escapeHtml(t.loading)}</div>`;
+      else if (page) {
+        const pages = { show: () => this._showHtml(), form: () => this._formHtml(), condition: () => this._conditionHtml(), allowed: () => this._allowedHtml() };
+        body = pages[page.type]();
+      } else {
+        const title = this._config.title ?? t.title;
+        const admin = this._data.user.admin;
+        const label = escapeHtml(t.more);
+        const dots = admin ? `<button class="dots" data-act="menu" aria-label="${label}" title="${label}" aria-expanded="${this._menu}">⋯</button>` : "";
+        const sheet = admin && this._menu ? `<div class="sheet"><button data-act="permissions">${escapeHtml(t.permissions)}</button></div>` : "";
+        const views = `<div class="switch">${["agenda", "month"]
+          .map((view) => `<button data-view="${view}" aria-pressed="${view === this._view}">${escapeHtml(t[view])}</button>`)
+          .join("")}</div>`;
+        const content = this._view === "month" ? this._monthHtml() : this._agendaHtml();
+        body = `${title || dots ? `<header>${title ? `<h1>${escapeHtml(title)}</h1>` : ""}${dots}</header>` : ""}${sheet}${views}${content}`;
+      }
+      this.shadowRoot.innerHTML = `<style>${STYLE}${EXTRA}</style><ha-card>${body}</ha-card>`;
+    }
+  }
+
+  DayBandsCalendarCard.logic = { monthCells, shiftMonth, daysNeeded, byDay, whenText, actionsFor, TEXTS };
+  customElements.define("daybands-calendar-card", DayBandsCalendarCard);
+
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "daybands-calendar-card",
+    name: "Day Bands calendar",
+    description: "What happens day by day, with one-off events and skips.",
+    documentationURL: "https://github.com/giannisigalotti/ha-daybands",
+  });
+};
+
+customElements.whenDefined("daybands-card").then(() => define(customElements.get("daybands-card").shared));
+})();

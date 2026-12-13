@@ -10,11 +10,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import hashlib
 import json
 import logging
 from typing import Any
+import uuid
 
 from homeassistant.components import persistent_notification
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -33,9 +34,12 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+import voluptuous as vol
 
 from .const import (
     DOMAIN,
+    MAX_DAYS_AHEAD,
+    MAX_EVENTS,
     NOTIFICATIONS,
     OFF_CHECKS,
     RUN_DOMAINS,
@@ -44,7 +48,14 @@ from .const import (
     STORAGE_VERSION,
 )
 from .presets import Presets
-from .schedule import Occurrence, occurrences, validate_program
+from .schedule import (
+    Occurrence,
+    event_occurrence,
+    occurrences,
+    occurrences_between,
+    validate_event,
+    validate_program,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,15 +69,18 @@ class Memory:
     # Switched on by the engine, so to be switched off by it.
     owned: bool = False
     # Bands already dealt with: {key: {"end": iso, "status": status}}, where the
-    # status is "on" (applied), "hand" (interrupted) or "wait" (not available).
+    # status is "on" (applied), "hand" (interrupted), "wait" (not available) or
+    # "skip" (its condition was not true when it started).
     bands: dict[str, dict[str, str]] = field(default_factory=dict)
     # Switch-off not yet confirmed: {"since": iso, "checks": number}.
     off: dict[str, Any] | None = None
+    # The last item of today left out: {"at", "entity_id", "state"}.
+    skipped: dict[str, str] | None = None
 
     @property
     def empty(self) -> bool:
         """Nothing worth keeping."""
-        return not (self.owned or self.bands or self.off)
+        return not (self.owned or self.bands or self.off or self.skipped)
 
     @property
     def waiting(self) -> bool:
@@ -87,6 +101,10 @@ def _is_on(state: State | None) -> bool | None:
     return state.state == "on"
 
 
+def _local_date(moment: str) -> str:
+    return dt_util.as_local(datetime.fromisoformat(moment)).date().isoformat()
+
+
 def _call(entity_id: str, on: bool) -> Call:
     """Service that switches an entity."""
     domain = split_entity_id(entity_id)[0]
@@ -100,6 +118,19 @@ def store_of(hass: HomeAssistant) -> Store[dict[str, Any]]:
     return Store(hass, STORAGE_VERSION, STORAGE_KEY)
 
 
+class Refused(Exception):
+    """A change that is not allowed; the message is a code for the card."""
+
+
+@dataclass(frozen=True)
+class User:
+    """Who asks for a change."""
+
+    id: str
+    name: str
+    admin: bool
+
+
 class Engine:
     """Apply the programs."""
 
@@ -108,6 +139,12 @@ class Engine:
         self.hass = hass
         self.programs: dict[str, dict[str, Any]] = {}
         self.memory: dict[str, Memory] = {}
+        # One-off events, by id.
+        self.events: dict[str, dict[str, Any]] = {}
+        # Occurrences left out by someone: {"entity_id|key": {...}}.
+        self.skips: dict[str, dict[str, str]] = {}
+        # Where everybody may add events: {entity_id: longest duration}.
+        self.allowed: dict[str, int] = {}
         # Runs already done: {"entity_id|key": iso start}.
         self._done: dict[str, str] = {}
         self._store = store_of(hass)
@@ -140,25 +177,32 @@ class Engine:
             "always_off": False,
             "items": [],
         }
-        status = resumes = None
+        status = resumes = skipped = None
         if memory := self.memory.get(entity_id):
             statuses = {band["status"] for band in memory.bands.values()}
             if memory.off and memory.off["checks"] == len(OFF_CHECKS):
                 status = "stuck"
             elif "wait" in statuses:
                 status = "waiting"
-            elif statuses == {"hand"}:
+            elif statuses - {"skip"} == {"hand"}:
                 status = "hand"
+            elif (
+                memory.skipped
+                and _local_date(memory.skipped["at"])
+                == dt_util.now().date().isoformat()
+            ):
+                status, skipped = "skipped", memory.skipped
         if status == "hand":
             now = dt_util.utcnow()
             starts = [
-                o.start for o in occurrences(self.hass, program, now) if o.start > now
+                o.start for o in self._occurrences(entity_id, now) if o.start > now
             ]
             resumes = min(starts).isoformat() if starts else None
         return {
             **program,
             "status": status,
             "resumes": resumes,
+            "skipped": skipped,
             "revision": self.revision(entity_id),
         }
 
@@ -177,6 +221,9 @@ class Engine:
             entity_id: Memory(**memory) for entity_id, memory in data["memory"].items()
         }
         self._done = data["done"]
+        self.events = data.get("events", {})
+        self.skips = data.get("skips", {})
+        self.allowed = data.get("allowed", {})
 
     async def async_start(self, *_: Any) -> None:
         """Catch up with what happened while Home Assistant was not running."""
@@ -201,18 +248,195 @@ class Engine:
         self, entity_id: str, program: dict[str, Any] | None
     ) -> None:
         """Save, change or (with None) delete the program of an entity."""
-        now = dt_util.utcnow()
         if program is None:
             self.programs.pop(entity_id, None)
         else:
             program = validate_program(entity_id, program)
             self.programs[entity_id] = program
+        await self._async_changed(entity_id)
+
+    async def _async_changed(self, entity_id: str) -> None:
+        """Apply a change of what is scheduled for an entity."""
+        now = dt_util.utcnow()
         self._edited_at[entity_id] = now
         if memory := self.memory.get(entity_id):
-            # Bands that are no longer in the program are forgotten.
-            keys = {o.key for o in occurrences(self.hass, program, now)}
+            # Bands that are no longer wanted are forgotten.
+            keys = {o.key for o in self._occurrences(entity_id, now)}
             memory.bands = {k: v for k, v in memory.bands.items() if k in keys}
+            memory.skipped = None
         await self._async_evaluate()
+
+    def _occurrences(self, entity_id: str, now: datetime) -> list[Occurrence]:
+        """Everything that is going to apply to an entity, weekly or once."""
+        program = self.programs.get(entity_id)
+        # A suspended entity is left alone, also by one-off events.
+        if program and not program["enabled"]:
+            return []
+        found = list(occurrences(self.hass, program, now))
+        for event_id, event in self.events.items():
+            if event["entity_id"] == entity_id and (
+                occurrence := event_occurrence(self.hass, event_id, event)
+            ):
+                found.append(occurrence)
+        return [o for o in found if f"{entity_id}|{o.key}" not in self.skips]
+
+    # ----- One-off events, skips and who may add -----
+
+    async def async_save_event(
+        self, data: dict[str, Any], user: User, event_id: str | None = None
+    ) -> str:
+        """Add a one-off event, or change the one with this id."""
+        previous = None
+        if event_id is not None:
+            if (previous := self.events.get(event_id)) is None:
+                raise Refused("not_found")
+            if not user.admin and previous["user_id"] != user.id:
+                raise Refused("unauthorized")
+        event = validate_event(data)
+        entity_id = event["entity_id"]
+        now = dt_util.utcnow()
+        if (occurrence := event_occurrence(self.hass, "new", event)) is None:
+            raise vol.Invalid("there is no sunrise or sunset on that day")
+        if max(occurrence.start, occurrence.end) <= now:
+            raise Refused("past")
+        today = dt_util.now().date()
+        if (date.fromisoformat(event["date"]) - today).days > MAX_DAYS_AHEAD:
+            raise Refused("too_far")
+        if previous is None and len(self.events) >= MAX_EVENTS:
+            raise Refused("too_many")
+        if not user.admin:
+            self._check_allowed(event, occurrence, event_id)
+        event_id = event_id or uuid.uuid4().hex[:12]
+        # It stays of who made it, also when an administrator changes it.
+        owner = previous or {"user_id": user.id, "user_name": user.name}
+        self.events[event_id] = {
+            **event,
+            "user_id": owner["user_id"],
+            "user_name": owner["user_name"],
+        }
+        if previous and previous["entity_id"] != entity_id:
+            await self._async_changed(previous["entity_id"])
+        await self._async_changed(entity_id)
+        return event_id
+
+    def _check_allowed(
+        self, event: dict[str, Any], new: Occurrence, event_id: str | None
+    ) -> None:
+        """Keep the events of those who are not administrators within limits."""
+        entity_id = event["entity_id"]
+        if (longest := self.allowed.get(entity_id)) is None:
+            raise Refused("not_allowed")
+        if event["kind"] == "run":
+            return
+        # Events one after the other count together.
+        spans = [(new.start, new.end)]
+        for other_id, other in self.events.items():
+            if (
+                other_id != event_id
+                and other["entity_id"] == entity_id
+                and (occurrence := event_occurrence(self.hass, other_id, other))
+            ):
+                spans.append((occurrence.start, occurrence.end))
+        start, end = new.start, new.end
+        while True:
+            joined = [(a, b) for a, b in spans if a <= end and b >= start]
+            first = min(a for a, _ in joined)
+            last = max(b for _, b in joined)
+            if (first, last) == (start, end):
+                break
+            start, end = first, last
+        if end - start > timedelta(minutes=longest):
+            raise Refused("too_long")
+
+    async def async_delete_event(self, event_id: str, user: User) -> None:
+        """Forget a one-off event."""
+        if (event := self.events.get(event_id)) is None:
+            raise Refused("not_found")
+        if not user.admin and event["user_id"] != user.id:
+            raise Refused("unauthorized")
+        del self.events[event_id]
+        await self._async_changed(event["entity_id"])
+
+    async def async_skip(
+        self, entity_id: str, key: str, skipped: bool, user: User
+    ) -> None:
+        """Leave out one occurrence, or put it back. Anybody may."""
+        name = f"{entity_id}|{key}"
+        if not skipped:
+            if self.skips.pop(name, None) is None:
+                raise Refused("not_found")
+        else:
+            now = dt_util.utcnow()
+            found = next(
+                (o for o in self._agenda_of(entity_id, now) if o.key == key), None
+            )
+            if found is None:
+                raise Refused("not_found")
+            if max(found.start, found.end) <= now:
+                raise Refused("past")
+            self.skips[name] = {
+                "end": max(found.start, found.end).isoformat(),
+                "user_id": user.id,
+                "user_name": user.name,
+            }
+        await self._async_changed(entity_id)
+
+    async def async_set_allowed(self, allowed: dict[str, int]) -> None:
+        """Choose where everybody may add events."""
+        self.allowed = dict(allowed)
+        await self._async_save()
+
+    def _agenda_of(
+        self, entity_id: str, now: datetime, days: int = MAX_DAYS_AHEAD
+    ) -> list[Occurrence]:
+        """Occurrences from yesterday on, also skipped or suspended ones."""
+        today = dt_util.as_local(now).date()
+        first, last = today - timedelta(days=1), today + timedelta(days=days)
+        found: list[Occurrence] = []
+        if program := self.programs.get(entity_id):
+            found = list(occurrences_between(self.hass, program, first, last))
+        for event_id, event in self.events.items():
+            if (
+                event["entity_id"] == entity_id
+                and first <= date.fromisoformat(event["date"]) <= last
+                and (occurrence := event_occurrence(self.hass, event_id, event))
+            ):
+                found.append(occurrence)
+        return found
+
+    def agenda(self, days: int) -> list[dict[str, Any]]:
+        """Return what happens from today on, of all the entities with something."""
+        now = dt_util.utcnow()
+        midnight = dt_util.start_of_local_day()
+        entities = set(self.programs) | {e["entity_id"] for e in self.events.values()}
+        result = []
+        for entity_id in entities:
+            program = self.programs.get(entity_id)
+            memory = self.memory.get(entity_id)
+            left_out = memory.skipped if memory else None
+            for o in self._agenda_of(entity_id, now, days - 1):
+                if max(o.start, o.end) < midnight:
+                    continue
+                event = self.events.get(o.event_id) if o.event_id else None
+                skip = self.skips.get(f"{entity_id}|{o.key}")
+                result.append(
+                    {
+                        "entity_id": entity_id,
+                        "key": o.key,
+                        "start": o.start.isoformat(),
+                        "end": o.end.isoformat(),
+                        "only_if": o.only_if,
+                        "event_id": o.event_id,
+                        "event": event,
+                        "skipped_by": skip["user_name"] if skip else None,
+                        "suspended": bool(program and not program["enabled"]),
+                        # Left out because its condition was not true.
+                        "left_out": left_out
+                        if left_out and left_out["at"] == o.start.isoformat()
+                        else None,
+                    }
+                )
+        return sorted(result, key=lambda o: (o["start"], o["entity_id"]))
 
     async def async_config_changed(self, *_: Any) -> None:
         """Time zone or location changed: every time has to be computed again."""
@@ -239,7 +463,8 @@ class Engine:
         """Give up an entity until its bands in progress are over."""
         memory.owned = False
         for band in memory.bands.values():
-            band["status"] = "hand"
+            if band["status"] != "skip":
+                band["status"] = "hand"
 
     async def _async_evaluate(self, check: set[str] | None = None) -> None:
         """Do what is due now and arm the timer for what comes next.
@@ -253,13 +478,22 @@ class Engine:
         now = dt_util.utcnow()
         calls: list[Call] = []
         moments: list[datetime] = []
-        for entity_id in sorted(set(self.programs) | set(self.memory)):
-            found = list(occurrences(self.hass, self.programs.get(entity_id), now))
-            if split_entity_id(entity_id)[0] in RUN_DOMAINS:
-                self._do_runs(entity_id, found, now, calls)
-                moments += [o.start for o in found if o.start > now]
-                continue
+        self._forget_past(now)
+        entities = set(self.programs) | set(self.memory)
+        entities |= {event["entity_id"] for event in self.events.values()}
+        for entity_id in sorted(entities):
+            found = self._occurrences(entity_id, now)
             memory = self.memory.setdefault(entity_id, Memory())
+            if memory.skipped and _local_date(memory.skipped["at"]) != (
+                dt_util.as_local(now).date().isoformat()
+            ):
+                memory.skipped = None
+            if split_entity_id(entity_id)[0] in RUN_DOMAINS:
+                self._do_runs(entity_id, memory, found, now, calls)
+                moments += [o.start for o in found if o.start > now]
+                if memory.empty:
+                    del self.memory[entity_id]
+                continue
             self._do_bands(
                 entity_id, memory, found, now, entity_id in (check or ()), calls
             )
@@ -268,7 +502,11 @@ class Engine:
                 datetime.fromisoformat(band["end"]) for band in memory.bands.values()
             ]
             # During a band the switch-off is on hold: see _do_bands.
-            active = any(o.start <= now < o.end for o in found)
+            active = any(
+                o.start <= now < o.end
+                and memory.bands.get(o.key, {}).get("status") != "skip"
+                for o in found
+            )
             if memory.off and not active and memory.off["checks"] < len(OFF_CHECKS):
                 moments.append(self._next_check(memory))
             if memory.empty:
@@ -278,6 +516,11 @@ class Engine:
             for key, start in self._done.items()
             if now - datetime.fromisoformat(start) < timedelta(days=2)
         }
+
+        # Past events and skips are dropped at midnight.
+        if self.events or self.skips:
+            tomorrow = dt_util.as_local(now) + timedelta(days=1)
+            moments.append(dt_util.start_of_local_day(tomorrow))
 
         if self._cancel_timer:
             self._cancel_timer()
@@ -293,9 +536,45 @@ class Engine:
         for call in calls:
             self.hass.async_create_task(self._async_call(*call))
 
+    def _forget_past(self, now: datetime) -> None:
+        """Drop events and skips of the days before today."""
+        midnight = dt_util.start_of_local_day(dt_util.as_local(now))
+        for event_id, event in list(self.events.items()):
+            occurrence = event_occurrence(self.hass, event_id, event)
+            if occurrence is None:
+                old = date.fromisoformat(event["date"]) < midnight.date()
+            else:
+                old = max(occurrence.start, occurrence.end) < midnight
+            if old:
+                del self.events[event_id]
+        self.skips = {
+            name: skip
+            for name, skip in self.skips.items()
+            if datetime.fromisoformat(skip["end"]) >= midnight
+        }
+
+    def _met(self, occurrence: Occurrence) -> bool:
+        """Whether the condition of an item, if it has one, is true now."""
+        if not (only_if := occurrence.only_if):
+            return True
+        state = self.hass.states.get(only_if["entity_id"])
+        return state is not None and state.state == only_if["state"]
+
+    def _skip(self, memory: Memory, occurrence: Occurrence) -> None:
+        """Note an item left out because its condition is not true."""
+        assert occurrence.only_if
+        entity_id = occurrence.only_if["entity_id"]
+        state = self.hass.states.get(entity_id)
+        memory.skipped = {
+            "at": occurrence.start.isoformat(),
+            "entity_id": entity_id,
+            "state": STATE_UNAVAILABLE if _is_on(state) is None else state.state,
+        }
+
     def _do_runs(
         self,
         entity_id: str,
+        memory: Memory,
         found: list[Occurrence],
         now: datetime,
         calls: list[Call],
@@ -309,6 +588,10 @@ class Engine:
             done = f"{entity_id}|{occurrence.key}"
             if since <= occurrence.start <= now and done not in self._done:
                 self._done[done] = occurrence.start.isoformat()
+                if not self._met(occurrence):
+                    self._skip(memory, occurrence)
+                    continue
+                memory.skipped = None
                 calls.append((split_entity_id(entity_id)[0], "turn_on", entity_id))
 
     def _do_bands(
@@ -336,8 +619,24 @@ class Engine:
             for key, band in memory.bands.items()
             if datetime.fromisoformat(band["end"]) <= now
         ]
+        # A skipped band that ends asks for nothing, not even "always off".
+        finished = any(memory.bands[key]["status"] != "skip" for key in ended)
         for key in ended:
             del memory.bands[key]
+
+        # The condition is looked at once, when the band starts.
+        for key, occurrence in active.items():
+            if key not in memory.bands and not self._met(occurrence):
+                memory.bands[key] = {
+                    "end": occurrence.end.isoformat(),
+                    "status": "skip",
+                }
+                self._skip(memory, occurrence)
+        active = {
+            key: occurrence
+            for key, occurrence in active.items()
+            if memory.bands.get(key, {}).get("status") != "skip"
+        }
 
         if check and memory.owned and active and is_on is False:
             self._release(memory)
@@ -364,9 +663,11 @@ class Engine:
             if is_on is False:
                 calls.append(_call(entity_id, True))
             memory.off = None
+        if new:
+            memory.skipped = None
 
         always_off = self.programs.get(entity_id, {}).get("always_off")
-        if not active and (memory.owned or (ended and always_off)):
+        if not active and (memory.owned or (finished and always_off)):
             memory.owned = False
             if is_on is not False:
                 memory.off = {"since": now.isoformat(), "checks": 0}
@@ -444,6 +745,9 @@ class Engine:
                 "programs": self.programs,
                 "memory": {e: asdict(m) for e, m in self.memory.items()},
                 "done": self._done,
+                "events": self.events,
+                "skips": self.skips,
+                "allowed": self.allowed,
             }
         )
         if data != self._saved:

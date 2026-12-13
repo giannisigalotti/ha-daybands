@@ -8,11 +8,12 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant, split_entity_id
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
-from .const import BAND_DOMAINS, RUN_DOMAINS
+from .const import BAND_DOMAINS, CONDITION_DOMAINS, RUN_DOMAINS
 
 # Days around today for which occurrences are computed: the past ones cover bands
 # that cross midnight, the future ones a weekly program.
@@ -34,6 +35,47 @@ def _check_item(item: dict[str, Any]) -> dict[str, Any]:
     return item
 
 
+def _condition_entity(value: str) -> str:
+    """Accept the entities that are either on or off."""
+    entity_id = cv.entity_id(value)
+    if split_entity_id(entity_id)[0] not in CONDITION_DOMAINS:
+        raise vol.Invalid(f"{entity_id} cannot be used as a condition")
+    return entity_id
+
+
+CONDITION_SCHEMA = vol.Schema(
+    {
+        vol.Required("entity_id"): _condition_entity,
+        vol.Required("state"): vol.In(("on", "off")),
+    }
+)
+
+
+def _day(value: str) -> str:
+    """Accept a date as YYYY-MM-DD."""
+    try:
+        return date.fromisoformat(value).isoformat()
+    except (TypeError, ValueError) as err:
+        raise vol.Invalid("not a date") from err
+
+
+# A one-off event: like an item, on a date instead of days of the week.
+EVENT_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Required("entity_id"): cv.entity_id,
+            vol.Required("date"): _day,
+            vol.Required("mode"): vol.In(("time", "sunrise", "sunset")),
+            vol.Required("start"): int,
+            vol.Optional("duration", default=0): vol.All(
+                int, vol.Range(min=0, max=1440)
+            ),
+            vol.Optional("only_if"): CONDITION_SCHEMA,
+            vol.Optional("note", default=""): vol.All(str, vol.Length(max=60)),
+        }
+    )
+)
+
 ITEM_SCHEMA = vol.All(
     vol.Schema(
         {
@@ -44,6 +86,8 @@ ITEM_SCHEMA = vol.All(
                 int, vol.Range(min=0, max=1440)
             ),
             vol.Required("days"): vol.All([bool], vol.Length(min=7, max=7)),
+            # The item applies only if, when it starts, this is true.
+            vol.Optional("only_if"): CONDITION_SCHEMA,
         }
     ),
     _check_item,
@@ -70,7 +114,26 @@ def validate_program(entity_id: str, program: dict[str, Any]) -> dict[str, Any]:
     result = PROGRAM_SCHEMA(program)
     if any(item["kind"] != kind for item in result["items"]):
         raise vol.Invalid(f"{domain} entities only accept items of kind {kind}")
+    if any(
+        item.get("only_if", {}).get("entity_id") == entity_id
+        for item in result["items"]
+    ):
+        raise vol.Invalid("an entity cannot be its own condition")
     return result
+
+
+def validate_event(data: dict[str, Any]) -> dict[str, Any]:
+    """Return a complete one-off event, or raise vol.Invalid."""
+    event = EVENT_SCHEMA(data)
+    entity_id = event["entity_id"]
+    domain = split_entity_id(entity_id)[0]
+    if domain not in BAND_DOMAINS + RUN_DOMAINS:
+        raise vol.Invalid(f"{domain} entities cannot be scheduled")
+    event["kind"] = "run" if domain in RUN_DOMAINS else "band"
+    _check_item(event)
+    if event.get("only_if", {}).get("entity_id") == entity_id:
+        raise vol.Invalid("an entity cannot be its own condition")
+    return event
 
 
 @dataclass(frozen=True)
@@ -80,6 +143,9 @@ class Occurrence:
     key: str
     start: datetime
     end: datetime
+    only_if: dict[str, str] | None = None
+    # Of a one-off event.
+    event_id: str | None = None
 
 
 def _start_of(hass: HomeAssistant, item: dict[str, Any], day: date) -> datetime | None:
@@ -110,18 +176,50 @@ def occurrences(
     if program is None or not program["enabled"]:
         return
     today = dt_util.as_local(now).date()
-    for offset in range(-DAYS_BEFORE, DAYS_AFTER + 1):
-        day = today + timedelta(days=offset)
+    yield from occurrences_between(
+        hass,
+        program,
+        today - timedelta(days=DAYS_BEFORE),
+        today + timedelta(days=DAYS_AFTER),
+    )
+
+
+def _occurrence(
+    hass: HomeAssistant,
+    item: dict[str, Any],
+    day: date,
+    event_id: str | None = None,
+) -> Occurrence | None:
+    if (start := _start_of(hass, item, day)) is None:
+        return None
+    key = f"{item['mode']}:{item['start']}:{item['duration']}"
+    if event_id:
+        key = f"once:{event_id}:{key}"
+    # A different condition makes a different item: it is checked anew.
+    if only_if := item.get("only_if"):
+        key += f":{only_if['entity_id']}={only_if['state']}"
+    end = start + timedelta(minutes=item["duration"])
+    return Occurrence(f"{key}@{day}", start, end, only_if, event_id)
+
+
+def occurrences_between(
+    hass: HomeAssistant, program: dict[str, Any], first: date, last: date
+) -> Iterator[Occurrence]:
+    """Weekly occurrences from a day to another, also of a suspended program."""
+    for offset in range((last - first).days + 1):
+        day = first + timedelta(days=offset)
         for item in program["items"]:
-            if not item["days"][day.weekday()]:
-                continue
-            if (start := _start_of(hass, item, day)) is None:
-                continue
-            yield Occurrence(
-                f"{item['mode']}:{item['start']}:{item['duration']}@{day}",
-                start,
-                start + timedelta(minutes=item["duration"]),
-            )
+            if item["days"][day.weekday()] and (
+                occurrence := _occurrence(hass, item, day)
+            ):
+                yield occurrence
+
+
+def event_occurrence(
+    hass: HomeAssistant, event_id: str, event: dict[str, Any]
+) -> Occurrence | None:
+    """Occurrence of a one-off event."""
+    return _occurrence(hass, event, date.fromisoformat(event["date"]), event_id)
 
 
 def week_sun_times(hass: HomeAssistant, today: date) -> list[dict[str, int | None]]:

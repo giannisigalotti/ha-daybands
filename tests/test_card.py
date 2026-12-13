@@ -16,7 +16,7 @@ globalThis.HTMLElement = class {};
 globalThis.window = globalThis;
 globalThis.customElements = { define: (name, cls) => (registry[name] = cls) };
 require(process.argv[1]);
-const { copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS } = registry["daybands-card"].logic;
+const { copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, typedDuration, conditions, conditionText, TEXTS } = registry["daybands-card"].logic;
 const day = (...on) => [0, 1, 2, 3, 4, 5, 6].map((d) => on.includes(d));
 const band = { kind: "band", mode: "time", start: 1380, duration: 120, days: day(4) };
 const sunset = { kind: "band", mode: "sunset", start: -20, duration: 300, days: day(0) };
@@ -42,7 +42,14 @@ const hass = {
   },
   entities: { "switch.hidden": { hidden: true } },
 };
+const dry = { ...band, only_if: { entity_id: "binary_sensor.rain", state: "off" } };
+const names = () => "Pioggia";
+const skipped = (state) =>
+  statusText({ status: "skipped", skipped: { at: "2026-12-13T06:00:00+00:00", entity_id: "binary_sensor.rain", state } }, "Europe/Rome", TEXTS.it, new Date(), names);
+const sensors = { states: { "binary_sensor.rain": { attributes: {} }, "switch.a": { attributes: {} }, "light.me": { attributes: {} }, "sensor.x": { attributes: {} } } };
 console.log(JSON.stringify({
+  condition: [conditionText(dry, TEXTS.it, names), conditionText(band, TEXTS.it, names), skipped("on"), skipped("unavailable"),
+    copyItems([dry], 0, true)[0].only_if, conditions(sensors, "light.me", "")],
   friday: marksOf([band], 4).map((m) => [m.from, m.to]),
   saturday: marksOf([band], 5).map((m) => [m.from, m.to]),
   texts: [text([band], 4), text([band], 5), text([sunset], 0), text([run], 0)],
@@ -52,7 +59,9 @@ console.log(JSON.stringify({
   other: [statusText({ status: null }, "Europe/Rome", TEXTS.it), statusText({ status: "stuck" }, "Europe/Rome", TEXTS.it) !== ""],
   words: [summary({ ...band, start: 540, duration: 90 }, TEXTS.it), summary(sunset, TEXTS.it), summary(run, TEXTS.it),
     daysText(day(0, 2), TEXTS.it), daysText(day(0, 1, 2, 3, 4, 5, 6), TEXTS.it)],
-  steps: [stepDuration(60, true), stepDuration(75, false), stepDuration(3, false), stepDuration(1440, true)],
+  steps: [stepDuration(60, true), stepDuration(75, false), stepDuration(3, false), stepDuration(1440, true),
+    stepDuration(13, true), stepDuration(13, false), stepDuration(5, false), stepDuration(1, false), stepDuration(60, false)],
+  typed: ["13", "2", "0", "1441", "1.5", "x"].map(typedDuration),
   items: [newItem("light").kind, newItem("scene").kind, newItem("scene").duration, offset, moved.start],
   copy: [copyItems(retro, 0, false)[0].start, second[0].start, retro[0].start, late.start, late.days.indexOf(true),
     copyItems([sunset], 3, true)[0].start],
@@ -74,6 +83,14 @@ def test_logic() -> None:
             text=True,
         ).stdout
     )
+    assert out["condition"] == [
+        "se Pioggia è spento",
+        "",
+        "Saltata alle 07:00: Pioggia è acceso",
+        "Saltata alle 07:00: Pioggia non è disponibile",
+        {"entity_id": "binary_sensor.rain", "state": "off"},
+        ["binary_sensor.rain", "switch.a"],
+    ]
     assert out["friday"] == [[1380, 1440]]
     assert out["saturday"] == [[0, 60]]
     assert out["texts"] == [
@@ -98,7 +115,8 @@ def test_logic() -> None:
         "lun mer",
         "tutti i giorni",
     ]
-    assert out["steps"] == [75, 60, 3, 1440]
+    assert out["steps"] == [75, 60, 2, 1440, 15, 10, 4, 1, 55]
+    assert out["typed"] == [13, 2, None, None, None, None]
     assert out["items"] == ["band", "run", 0, 0, 420]
     # Friday 23:00 for two hours: the next one starts on Saturday at 01:00.
     # An offset from the sun cannot go beyond twelve hours.

@@ -1721,11 +1721,10 @@ class DayBandsCardEditor extends HTMLElement {
 
   _form(data, schema, changed) {
     const form = document.createElement("ha-form");
-    const t = textsOf(this._hass).editor;
     form.hass = this._hass;
     form.data = data;
     form.schema = schema;
-    form.computeLabel = (field) => t[field.name];
+    form.computeLabel = (field) => this._label(field.name);
     form.addEventListener("value-changed", (event) => {
       event.stopPropagation();
       changed(event.detail.value);
@@ -1739,12 +1738,45 @@ class DayBandsCardEditor extends HTMLElement {
     const entities = config.entities.map((entry) => (Object.keys(entry).length === 1 ? entry.entity : entry));
     this.dispatchEvent(
       new CustomEvent("config-changed", {
-        detail: { config: { ...config, entities } },
+        detail: { config: this._clean({ ...config, entities }) },
         bubbles: true,
         composed: true,
       }),
     );
     this._render();
+  }
+
+  _label(name) {
+    return textsOf(this._hass).editor[name];
+  }
+
+  // What is written in the card's configuration.
+  _clean(config) {
+    return config;
+  }
+
+  // A line under the title of the list of objects, and whether their order counts.
+  get _objectsHint() {
+    return "";
+  }
+
+  get _ordered() {
+    return true;
+  }
+
+  _schema() {
+    const t = textsOf(this._hass);
+    return [
+      { name: "title", selector: { text: {} } },
+      {
+        name: "view",
+        selector: {
+          select: { mode: "dropdown", options: [{ value: "day", label: t.day }, { value: "week", label: t.week }] },
+        },
+      },
+      { name: "show_view_switch", selector: { boolean: {} } },
+      { name: "hide_idle", selector: { boolean: {} } },
+    ];
   }
 
   _general() {
@@ -1777,20 +1809,10 @@ class DayBandsCardEditor extends HTMLElement {
       .up { font: inherit; cursor: pointer; color: var(--primary-color); background: none; border: 0; min-height: 36px; }
     </style><div id="general"></div>
     <h3>${escapeHtml(t.editor.objects)}</h3>
+    ${this._objectsHint ? `<div class="hint">${escapeHtml(this._objectsHint)}</div>` : ""}
     <input class="search" type="search" placeholder="${escapeHtml(t.editor.search)}" aria-label="${escapeHtml(t.editor.search)}">
     <div id="list"></div><div id="looks"></div>`;
-    const schema = [
-      { name: "title", selector: { text: {} } },
-      {
-        name: "view",
-        selector: {
-          select: { mode: "dropdown", options: [{ value: "day", label: t.day }, { value: "week", label: t.week }] },
-        },
-      },
-      { name: "show_view_switch", selector: { boolean: {} } },
-      { name: "hide_idle", selector: { boolean: {} } },
-    ];
-    this._generalForm = this._form(this._general(), schema, (values) => this._emit({ ...this._config, ...values }));
+    this._generalForm = this._form(this._general(), this._schema(), (values) => this._emit({ ...this._config, ...values }));
     this.shadowRoot.getElementById("general").append(this._generalForm);
     this.shadowRoot.querySelector(".search").addEventListener("input", () => this._renderList());
     this.shadowRoot.getElementById("list").addEventListener("click", (event) => {
@@ -1843,7 +1865,7 @@ class DayBandsCardEditor extends HTMLElement {
       block.className = "object";
       const label = this._hass.states[entry.entity]?.attributes.friendly_name || entry.entity;
       block.innerHTML = `<div class="head"><span>${escapeHtml(label)}</span>${
-        index ? `<button type="button" class="up">↑ ${escapeHtml(t.up)}</button>` : ""
+        index && this._ordered ? `<button type="button" class="up">↑ ${escapeHtml(t.up)}</button>` : ""
       }</div>`;
       block.querySelector(".up")?.addEventListener("click", () => {
         const entities = [...this._config.entities];
@@ -1879,7 +1901,7 @@ class DayBandsCardEditor extends HTMLElement {
 }
 
 // Shared with the calendar card, which is in its own file.
-DayBandsCard.shared = { DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching };
+DayBandsCard.shared = { DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, entriesOf, Editor: DayBandsCardEditor };
 
 customElements.define("daybands-card", DayBandsCard);
 customElements.define("daybands-card-editor", DayBandsCardEditor);

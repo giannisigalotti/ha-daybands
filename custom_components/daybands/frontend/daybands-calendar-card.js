@@ -74,7 +74,15 @@ const TEXTS = {
       invalid: "A value is not valid.",
       failed: "It did not work.",
     },
-    editor: { title: "Title", view: "First view" },
+    editor: {
+      title: "Title",
+      layout: "Layout",
+      view: "Initial view (narrow layout)",
+      compact: "Compact rows",
+      read_only: "View only: nothing can be added or changed",
+    },
+    layouts: { auto: "Automatic, by width", narrow: "Always narrow", wide: "Always side by side" },
+    objectsHint: "None chosen: everything is shown.",
   },
   it: {
     title: "Calendario",
@@ -146,7 +154,15 @@ const TEXTS = {
       invalid: "Un valore non è valido.",
       failed: "Operazione non riuscita.",
     },
-    editor: { title: "Titolo", view: "Vista iniziale" },
+    editor: {
+      title: "Titolo",
+      layout: "Disposizione",
+      view: "Vista iniziale (disposizione stretta)",
+      compact: "Righe compatte",
+      read_only: "Solo consultazione: non si aggiunge e non si cambia nulla",
+    },
+    layouts: { auto: "Automatica, secondo la larghezza", narrow: "Sempre stretta", wide: "Sempre affiancata" },
+    objectsHint: "Nessuno scelto: si vede tutto.",
   },
 };
 
@@ -154,10 +170,12 @@ const TEXTS = {
 const NEAR_DAYS = 60;
 const FAR_DAYS = 366;
 const MONTHS_AHEAD = 11;
+// From this width the month and the chosen day are side by side.
+const WIDE = 640;
 
 const define = (shared) => {
   const { DOMAINS, RUN_DOMAINS, DAY, STYLE, escapeHtml, clock, length, cssColor, nowIn, capital } = shared;
-  const { conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, LISTED } = shared;
+  const { entriesOf, Editor, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, LISTED } = shared;
 
   const textsFor = (hass) => TEXTS[(hass?.locale?.language || hass?.language || "en").slice(0, 2)] || TEXTS.en;
 
@@ -258,6 +276,18 @@ const define = (shared) => {
       color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); }
     .list { display: flex; flex-direction: column; gap: 8px; }
     .list .target[aria-pressed="true"] { outline: 1px solid var(--primary-color); }
+    .page { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 560px; margin: 0 auto; }
+    .page.big { max-width: 960px; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .top h2 { margin: 0; }
+    .wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 24px; align-items: start; }
+    .wide > div { display: flex; flex-direction: column; gap: 10px; }
+    .wide h4 { min-height: 44px; margin: 0; display: flex; align-items: center; font-size: 15px; }
+    div.ev { cursor: default; }
+    .compact .ev { gap: 8px; padding: 4px 10px; border-radius: 10px; }
+    .compact .ev .icon { width: 26px; height: 26px; --mdc-icon-size: 16px; }
+    .compact .ev .title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+    .compact .ev .name { font-size: 14px; }
     .menu { border-radius: 14px; padding: 0 14px; background: var(--db-surface); }
     .menu button { display: block; width: 100%; min-height: 48px; text-align: left; }
     .menu button + button { border-top: 1px solid var(--divider-color); }
@@ -271,23 +301,15 @@ const define = (shared) => {
       return {};
     }
 
-    static getConfigForm() {
-      const lang = document.querySelector("home-assistant")?.hass;
-      const t = textsFor(lang);
-      return {
-        schema: [
-          { name: "title", selector: { text: {} } },
-          {
-            name: "view",
-            selector: { select: { mode: "dropdown", options: [{ value: "day", label: t.day }, { value: "month", label: t.month }] } },
-          },
-        ],
-        computeLabel: (field) => t.editor[field.name],
-      };
+    static getConfigElement() {
+      return document.createElement("daybands-calendar-card-editor");
     }
 
     setConfig(config) {
-      this._config = { view: "day", ...config };
+      this._config = { view: "day", layout: "auto", ...config };
+      // The objects listed are the only ones shown; none listed means all.
+      this._entries = entriesOf(this._config);
+      this._wide = this._config.layout === "wide";
       this._view = this._config.view === "month" ? "month" : "day";
       this._unsubscribe();
       this._data = null;
@@ -312,13 +334,30 @@ const define = (shared) => {
       return 8;
     }
 
+    // In a sections view it can be stretched as wide as the section.
+    getGridOptions() {
+      return { columns: 12, min_columns: 6 };
+    }
+
+    _measure(width) {
+      const layout = this._config?.layout;
+      // Hidden elements have no width: the last layout stays.
+      const wide = layout === "wide" || (layout === "auto" && (width ? width >= WIDE : this._wide));
+      if (wide === this._wide) return;
+      this._wide = wide;
+      if (this._hass && this.shadowRoot) this._show();
+    }
+
     connectedCallback() {
       this._timer = setInterval(() => this._tick(), 60000);
+      this._resizes ||= new ResizeObserver(([entry]) => this._measure(entry.contentRect.width));
+      this._resizes.observe(this);
       if (this._hass && !this._subscription) this._subscribe();
     }
 
     disconnectedCallback() {
       clearInterval(this._timer);
+      this._resizes?.disconnect();
       this._unsubscribe();
     }
 
@@ -327,7 +366,12 @@ const define = (shared) => {
     }
 
     _tick() {
-      if (this._data && this._today !== this._date) this._subscribe();
+      if (this._data && this._today !== this._date) {
+        // A panel on a wall goes back to today by itself.
+        this._selected = null;
+        this._month = null;
+        this._subscribe();
+      }
       else this._refresh();
     }
 
@@ -354,7 +398,8 @@ const define = (shared) => {
       this._subscription = this._hass.connection.subscribeMessage(
         (data) => {
           if (request !== this._request) return;
-          this._data = data;
+          const shown = new Set(this._entries.map((entry) => entry.entity));
+          this._data = shown.size ? { ...data, occurrences: data.occurrences.filter((o) => shown.has(o.entity_id)) } : data;
           if (!this._widen()) this._refresh();
         },
         { type: "daybands/agenda", days: this._days },
@@ -372,14 +417,19 @@ const define = (shared) => {
       return this._day > today ? this._day : today;
     }
 
+    // The month is on screen: as a view of its own, or beside the day.
+    get _monthShown() {
+      return this._wide || this._view === "month";
+    }
+
     _needed() {
-      const month = this._view === "month" ? this._month : null;
+      const month = this._monthShown ? this._month : null;
       return daysNeeded(this._today, month, this._shown, this._far);
     }
 
     // With nothing on the day shown or after it, look further ahead. True if it asked again.
     _widen() {
-      if (this._far || this._view !== "day" || !this._data) return false;
+      if (this._far || this._monthShown || !this._data) return false;
       const days = byDay(this._data.occurrences, this._hass.config.time_zone, this._today);
       if ([...days.keys()].some((date) => date >= this._shown)) return false;
       this._far = true;
@@ -400,17 +450,22 @@ const define = (shared) => {
 
     // ----- Pieces -----
 
+    _entry(entity) {
+      return this._entries.find((entry) => entry.entity === entity);
+    }
+
     _look(entity) {
       const domain = entity.split(".")[0];
       const state = this._hass.states[entity];
+      const entry = this._entry(entity);
       return {
-        name: state?.attributes.friendly_name || entity,
-        icon: state?.attributes.icon || DOMAINS[domain].icon,
-        color: cssColor(null, DOMAINS[domain].color),
+        name: this._stateName(entity),
+        icon: entry?.icon || state?.attributes.icon || DOMAINS[domain].icon,
+        color: cssColor(entry?.color, DOMAINS[domain].color),
       };
     }
 
-    _stateName = (entity) => this._hass.states[entity]?.attributes.friendly_name || entity;
+    _stateName = (entity) => this._entry(entity)?.name || this._hass.states[entity]?.attributes.friendly_name || entity;
 
     _iconHtml(entity) {
       const { icon, color } = this._look(entity);
@@ -430,6 +485,7 @@ const define = (shared) => {
       else if (occurrence.left_out) tag = `<span class="tag warn">${escapeHtml(t.leftOut(this._stateName(occurrence.left_out.entity_id)))}</span>`;
       else if (occurrence.suspended) tag = `<span class="tag warn">${escapeHtml(t.suspended)}</span>`;
       else if ((off = isOver(occurrence, Date.now())) && occurrence.event_id) tag = `<span class="tag done">${escapeHtml(t.done)}</span>`;
+      clickable &&= !this._config.read_only;
       const element = clickable ? "button" : "div";
       const act = clickable ? `data-act="show" data-value="${escapeHtml(`${occurrence.entity_id}|${occurrence.key}`)}"` : "";
       return `<${element} class="ev${off ? " off" : ""}" ${act}>${this._iconHtml(occurrence.entity_id)}
@@ -449,7 +505,7 @@ const define = (shared) => {
 
     // Who is not an administrator adds only where it was allowed.
     get _canAdd() {
-      return this._data.user.admin || Object.keys(this._data.allowed).length > 0;
+      return !this._config.read_only && this._choices("").length > 0;
     }
 
     _addButton() {
@@ -477,14 +533,38 @@ const define = (shared) => {
         ${list || `<div class="hint">${escapeHtml(t.nothing)}</div>`}${further}${this._addButton()}`;
     }
 
+    // The day chosen in the month, or a sensible one of the month shown.
+    get _monthDay() {
+      const today = this._today;
+      if (this._selected?.slice(0, 7) === this._month) return this._selected;
+      return this._month === today.slice(0, 7) ? today : `${this._month}-01`;
+    }
+
     _monthHtml() {
+      return `${this._gridHtml()}${this._selectedHtml()}`;
+    }
+
+    _wideHtml() {
+      return `<div class="wide"><div>${this._gridHtml()}</div><div>${this._selectedHtml()}</div></div>`;
+    }
+
+    _selectedHtml() {
+      const t = textsFor(this._hass);
+      const today = this._today;
+      const selected = this._monthDay;
+      const shown = byDay(this._data.occurrences, this._hass.config.time_zone, today).get(selected) || [];
+      return `<h4>${escapeHtml(this._dayTitle(selected))}</h4>
+        ${shown.map((o) => this._occurrenceHtml(o, selected)).join("") || `<div class="hint">${escapeHtml(t.nothing)}</div>`}
+        ${selected >= today ? this._addButton() : ""}`;
+    }
+
+    _gridHtml() {
       const t = textsFor(this._hass);
       const base = textsOf(this._hass);
       const today = this._today;
       const language = this._hass.locale?.language || "en";
       const days = byDay(this._data.occurrences, this._hass.config.time_zone, today);
-      const selected = this._selected && this._selected.slice(0, 7) === this._month ? this._selected
-        : this._month === today.slice(0, 7) ? today : `${this._month}-01`;
+      const selected = this._monthDay;
       const cells = monthCells(this._month)
         .map(({ date, out }) => {
           const found = out ? [] : days.get(date) || [];
@@ -499,15 +579,11 @@ const define = (shared) => {
       const nav = (by, label, disabled) =>
         `<button data-act="month" data-value="${by}" ${disabled ? "disabled" : ""}>${label}</button>`;
       const current = today.slice(0, 7);
-      const shown = days.get(selected) || [];
       return `<div class="nav">${nav(-1, "‹", this._month <= current)}
         <b>${escapeHtml(capital(dateText(`${this._month}-01`, language, { month: "long", year: "numeric" })))}</b>
         ${nav(1, "›", this._month >= shiftMonth(current, MONTHS_AHEAD))}</div>
         <div class="grid">${base.letters.map((letter) => `<span class="letter">${letter}</span>`).join("")}${cells}</div>
-        <div class="hint">${escapeHtml(t.monthHint)}</div>
-        <h4>${escapeHtml(this._dayTitle(selected))}</h4>
-        ${shown.map((o) => this._occurrenceHtml(o, selected)).join("") || `<div class="hint">${escapeHtml(t.nothing)}</div>`}
-        ${selected >= today ? this._addButton() : ""}`;
+        <div class="hint">${escapeHtml(t.monthHint)}</div>`;
     }
 
     // ----- One occurrence -----
@@ -530,7 +606,7 @@ const define = (shared) => {
       const occurrence = this._find(this._page.id);
       if (!occurrence) return `${this._backButton()}<div class="hint">${escapeHtml(t.errors.not_found)}</div>`;
       const now = Date.now();
-      const actions = actionsFor(occurrence, this._data.user, now);
+      const actions = this._config.read_only ? [] : actionsFor(occurrence, this._data.user, now);
       const { date } = nowIn(this._hass.config.time_zone, new Date(occurrence.start));
       const running = Date.parse(occurrence.start) <= now && now < Date.parse(occurrence.end);
       const hints = [occurrence.event ? t.addedBy(occurrence.event.user_name) : t.weekly];
@@ -551,12 +627,15 @@ const define = (shared) => {
 
     // The objects this user may put in an event.
     _choices(search) {
+      const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+      const found = (id) => this._hass.states[id] && words.every((word) => `${this._stateName(id)} ${id}`.toLowerCase().includes(word));
+      const listed = this._entries.map((entry) => entry.entity);
+      // Who is not an administrator has the objects it was allowed; a card
+      // with its own list adds only to those.
       if (!this._data.user.admin) {
-        const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-        return Object.keys(this._data.allowed).filter(
-          (id) => this._hass.states[id] && words.every((word) => `${this._stateName(id)} ${id}`.toLowerCase().includes(word)),
-        );
+        return Object.keys(this._data.allowed).filter((id) => (!listed.length || listed.includes(id)) && found(id));
       }
+      if (listed.length) return listed.filter(found);
       // Those already in the calendar first.
       const known = [...new Set(this._data.occurrences.map((o) => o.entity_id))].filter((id) => this._hass.states[id]);
       return matching(this._hass, known, search);
@@ -603,13 +682,12 @@ const define = (shared) => {
     }
 
     _choiceList() {
-      const t = textsFor(this._hass);
       const base = textsOf(this._hass);
-      const page = this._page;
+      const page = this._page.form || this._page;
       let found = this._choices(page.search);
       if (page.entity) found = [page.entity, ...found.filter((id) => id !== page.entity)];
       // With many objects only the first ones, until one searches.
-      const limit = page.search ? LISTED : 4;
+      const limit = page.search ? LISTED : this._wide ? 6 : 4;
       return (
         found
           .slice(0, limit)
@@ -674,10 +752,38 @@ const define = (shared) => {
       return `${ends}${value}${limit}`;
     }
 
+    // What and when: one under the other, or side by side when there is room.
     _formHtml() {
       const t = textsFor(this._hass);
+      const page = this._page.form || this._page;
+      const title = `<h2>${escapeHtml(page.event_id ? t.editTitle : t.newTitle)}</h2>`;
+      const what = this._whatHtml(page);
+      if (!this._wide) return `${this._backButton()}${title}${what}${this._whenHtml(page)}`;
+      // The condition takes the place of the second column only.
+      const right = this._page.type === "condition" ? this._conditionHtml() : this._whenHtml(page);
+      return `<div class="top">${this._backButton()}${title}</div><div class="wide"><div>${what}</div><div>${right}</div></div>`;
+    }
+
+    _whatHtml(page) {
+      const t = textsFor(this._hass);
+      const searchable = this._choices("").length > 4;
+      // Weekly schedules are the administrator's: a new entry may go there instead.
+      const repeat =
+        page.event_id || !this._data.user.admin
+          ? ""
+          : `<div class="label">${escapeHtml(t.repeat)}</div><div class="choice">${[["once", t.once, !page.weekly], ["weekly", t.weekly, page.weekly]]
+              .map(([value, label, on]) => `<button data-act="repeat" data-value="${value}" aria-pressed="${Boolean(on)}">${escapeHtml(capital(label))}</button>`)
+              .join("")}</div>`;
+      return `<div class="label">${escapeHtml(t.what)}</div>
+        ${searchable ? `<input id="choice-search" class="field" type="search" value="${escapeHtml(page.search)}" placeholder="${escapeHtml(t.search)}" aria-label="${escapeHtml(t.search)}">` : ""}
+        <div class="list choices">${this._choiceList()}</div>
+        ${repeat}`;
+    }
+
+    _whenHtml(page) {
+      const t = textsFor(this._hass);
       const base = textsOf(this._hass);
-      const page = this._page;
+      if (page.weekly) return `<div class="hint">${escapeHtml(t.repeatHint)}</div>`;
       const today = this._today;
       const language = this._hass.locale?.language || "en";
       const tomorrow = addDays(today, 1);
@@ -690,7 +796,6 @@ const define = (shared) => {
         .join("");
       const run = page.entity && RUN_DOMAINS.includes(page.entity.split(".")[0]);
       const longest = this._longest(page.entity);
-      const searchable = this._choices("").length > 4;
       const condition = page.only_if
         ? `<div class="cond"><div class="bar"><span class="label">${escapeHtml(base.condition.title)}</span>
             <button class="remove" data-act="cond-remove">${escapeHtml(base.condition.remove)}</button></div>
@@ -699,19 +804,7 @@ const define = (shared) => {
               .map((state) => `<button data-act="cond-state" data-value="${state}" aria-pressed="${page.only_if.state === state}">${escapeHtml(base.condition.is[state])}</button>`)
               .join("")}</div></div>`
         : `<button class="link" data-act="cond-open">${escapeHtml(base.condition.add)}</button>`;
-      // Weekly schedules are the administrator's: a new entry may go there instead.
-      const repeat =
-        page.event_id || !this._data.user.admin
-          ? ""
-          : `<div class="label">${escapeHtml(t.repeat)}</div><div class="choice">${[["once", t.once, !page.weekly], ["weekly", t.weekly, page.weekly]]
-              .map(([value, label, on]) => `<button data-act="repeat" data-value="${value}" aria-pressed="${Boolean(on)}">${escapeHtml(capital(label))}</button>`)
-              .join("")}</div>`;
-      return `${this._backButton()}<h2>${escapeHtml(page.event_id ? t.editTitle : t.newTitle)}</h2>
-        <div class="label">${escapeHtml(t.what)}</div>
-        ${searchable ? `<input id="choice-search" class="field" type="search" value="${escapeHtml(page.search)}" placeholder="${escapeHtml(t.search)}" aria-label="${escapeHtml(t.search)}">` : ""}
-        <div class="list choices">${this._choiceList()}</div>
-        ${repeat}
-        ${page.weekly ? `<div class="hint">${escapeHtml(t.repeatHint)}</div>` : `<div class="label">${escapeHtml(t.when)}</div>
+      return `<div class="label">${escapeHtml(t.when)}</div>
         <div class="choice when">${dates}<button data-act="other-date" aria-pressed="${!isQuick}">${escapeHtml(t.date)}</button></div>
         ${isQuick ? "" : `<input id="date" class="field" type="date" min="${today}" value="${page.date}" aria-label="${escapeHtml(t.when)}">`}
         ${this._startHtml()}
@@ -722,7 +815,7 @@ const define = (shared) => {
         ${condition}
         ${this._errorHtml()}
         ${page.entity ? "" : `<div class="hint">${escapeHtml(t.choose)}</div>`}
-        <button class="panel-save" data-act="save" ${page.entity && !page.busy ? "" : "disabled"}>${escapeHtml(t.save)}</button>`}`;
+        <button class="panel-save" data-act="save" ${page.entity && !page.busy ? "" : "disabled"}>${escapeHtml(t.save)}</button>`;
     }
 
     _eventOf(page) {
@@ -800,7 +893,7 @@ const define = (shared) => {
       this._page = { type: "program" };
       this.shadowRoot.innerHTML = `<style>${STYLE}${EXTRA}</style>${this._backButton()}<div></div>`;
       const card = document.createElement("daybands-card");
-      card.setConfig({ entities: [entity], open: entity, show_view_switch: false });
+      card.setConfig({ entities: [this._entry(entity) || entity], open: entity, show_view_switch: false });
       card.hass = this._hass;
       this._child = card;
       this.shadowRoot.lastElementChild.append(card);
@@ -826,7 +919,9 @@ const define = (shared) => {
 
     _act(button) {
       const { act, value } = button.dataset;
-      const page = this._page;
+      let page = this._page;
+      // Beside the condition the objects are still there to be chosen.
+      if (page?.type === "condition" && (act === "entity" || act === "repeat")) page = this._page = page.form;
       if (act === "menu") this._menu = !this._menu;
       else if (act === "permissions") {
         this._menu = false;
@@ -843,7 +938,7 @@ const define = (shared) => {
         this._month = shiftMonth(this._month, Number(value));
         return this._show();
       } else if (act === "show") this._page = { type: "show", id: value };
-      else if (act === "new") this._page = this._newForm(this._view === "month" ? this._selected : this._shown);
+      else if (act === "new") this._page = this._newForm(this._monthShown ? this._monthDay : this._shown);
       else if (act === "skip" || act === "unskip") {
         const { entity_id: entity, key } = this._find(page.id);
         return this._call({ type: "daybands/skip", entity_id: entity, key, skipped: act === "skip" }, page);
@@ -880,8 +975,14 @@ const define = (shared) => {
       else if (act === "save") {
         const message = { type: "daybands/event_save", event: this._eventOf(page) };
         if (page.event_id) message.event_id = page.event_id;
-        // The day view follows the event to its day.
-        return this._call(message).then(() => !this._page && this._view === "day" && this._goTo(page.date));
+        // The calendar follows the event to its day.
+        return this._call(message).then(() => {
+          if (this._page) return;
+          if (!this._monthShown) return this._goTo(page.date);
+          this._selected = page.date;
+          this._month = page.date.slice(0, 7);
+          this._show();
+        });
       } else if (act === "allow") {
         if (value in page.allowed) delete page.allowed[value];
         else page.allowed[value] = RUN_DOMAINS.includes(value.split(".")[0]) ? 0 : 60;
@@ -897,7 +998,7 @@ const define = (shared) => {
         page.search = input.value;
         this.shadowRoot.querySelector(".found").innerHTML = this._conditionList();
       } else if (input.id === "choice-search") {
-        page.search = input.value;
+        (page.form || page).search = input.value;
         this.shadowRoot.querySelector(".choices").innerHTML = this._choiceList();
       } else if (input.id === "allowed-search") {
         page.search = input.value;
@@ -938,26 +1039,84 @@ const define = (shared) => {
       if (this._error) body = `<div class="note">${escapeHtml(t[this._error])}</div>`;
       else if (!this._data) body = `<div class="hint">${escapeHtml(t.loading)}</div>`;
       else if (page) {
-        const pages = { show: () => this._showHtml(), form: () => this._formHtml(), condition: () => this._conditionHtml(), allowed: () => this._allowedHtml() };
-        body = pages[page.type]();
+        // The event's form uses the width; the other pages stay in the middle.
+        const big = this._wide && (page.type === "form" || page.type === "condition");
+        const condition = () => (this._wide ? this._formHtml() : this._conditionHtml());
+        const pages = { show: () => this._showHtml(), form: () => this._formHtml(), condition, allowed: () => this._allowedHtml() };
+        body = `<div class="page${big ? " big" : ""}">${pages[page.type]()}</div>`;
       } else {
         const title = this._config.title ?? t.title;
-        const admin = this._data.user.admin;
+        const admin = this._data.user.admin && !this._config.read_only;
         const label = escapeHtml(t.more);
         const dots = admin ? `<button class="dots" data-act="menu" aria-label="${label}" title="${label}" aria-expanded="${this._menu}">⋯</button>` : "";
         const sheet = admin && this._menu ? `<div class="sheet"><button data-act="permissions">${escapeHtml(t.permissions)}</button></div>` : "";
-        const views = `<div class="switch">${["day", "month"]
-          .map((view) => `<button data-view="${view}" aria-pressed="${view === this._view}">${escapeHtml(t[view])}</button>`)
-          .join("")}</div>`;
-        const content = this._view === "month" ? this._monthHtml() : this._dayHtml();
+        // Side by side there is nothing to switch.
+        const views = this._wide
+          ? ""
+          : `<div class="switch">${["day", "month"]
+              .map((view) => `<button data-view="${view}" aria-pressed="${view === this._view}">${escapeHtml(t[view])}</button>`)
+              .join("")}</div>`;
+        const content = this._wide ? this._wideHtml() : this._view === "month" ? this._monthHtml() : this._dayHtml();
         body = `${title || dots ? `<header>${title ? `<h1>${escapeHtml(title)}</h1>` : ""}${dots}</header>` : ""}${sheet}${views}${content}`;
       }
-      this.shadowRoot.innerHTML = `<style>${STYLE}${EXTRA}</style><ha-card>${body}</ha-card>`;
+      this.shadowRoot.innerHTML = `<style>${STYLE}${EXTRA}</style><ha-card class="${this._config.compact ? "compact" : ""}">${body}</ha-card>`;
+    }
+  }
+
+  class DayBandsCalendarCardEditor extends Editor {
+    _label(name) {
+      return textsFor(this._hass).editor[name] || super._label(name);
+    }
+
+    get _objectsHint() {
+      return textsFor(this._hass).objectsHint;
+    }
+
+    get _ordered() {
+      return false;
+    }
+
+    _general() {
+      const config = this._config;
+      return {
+        title: config.title || "",
+        layout: config.layout || "auto",
+        view: config.view === "month" ? "month" : "day",
+        compact: config.compact ?? false,
+        read_only: config.read_only ?? false,
+      };
+    }
+
+    _schema() {
+      const t = textsFor(this._hass);
+      const select = (options) => ({ select: { mode: "dropdown", options } });
+      return [
+        { name: "title", selector: { text: {} } },
+        { name: "layout", selector: select(["auto", "narrow", "wide"].map((value) => ({ value, label: t.layouts[value] }))) },
+        { name: "view", selector: select([{ value: "day", label: t.day }, { value: "month", label: t.month }]) },
+        { name: "compact", selector: { boolean: {} } },
+        { name: "read_only", selector: { boolean: {} } },
+      ];
+    }
+
+    // An empty title is the usual one, and an empty list means every object.
+    _clean(config) {
+      const clean = { ...config };
+      if (!clean.title) delete clean.title;
+      if (!clean.entities.length) delete clean.entities;
+      return clean;
+    }
+
+    // Without a list in the configuration there is still one to tick.
+    _emit(config) {
+      super._emit(config);
+      this._config = { ...config, entities: config.entities };
     }
   }
 
   DayBandsCalendarCard.logic = { monthCells, shiftMonth, daysNeeded, byDay, whenText, actionsFor, TEXTS };
   customElements.define("daybands-calendar-card", DayBandsCalendarCard);
+  customElements.define("daybands-calendar-card-editor", DayBandsCalendarCardEditor);
 
   window.customCards = window.customCards || [];
   window.customCards.push({

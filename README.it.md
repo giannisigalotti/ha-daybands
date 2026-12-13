@@ -51,6 +51,10 @@ un ventilatore che deve essere **acceso** oppure **spento**. Per esempio: solo s
 `custom:daybands-calendar-card` mostra che cosa succede giorno per giorno: un **giorno** alla volta, con le frecce per
 andare avanti e indietro fino a oggi, e il **mese**. Si aggiunge alla plancia come la card Day Bands (*Day Bands calendar*).
 
+- **Schermi grandi:** quando la card è larga, mese e giorno stanno affiancati (si può anche forzare). Nelle plance
+  usa una vista a pannello, o una sezione larga.
+- **Aspetto** (editor della card): quali oggetti mostrare, con nome, icona e colore; righe compatte; solo consultazione,
+  per un pannello a muro (nasconde i comandi, non è un permesso).
 - **Alba e tramonto:** l'inizio e la fine di un evento possono seguire il sole, con anticipo o ritardo.
 - **Ripeti ogni settimana** (solo amministratore): da "+ Aggiungi" si apre il programma settimanale dell'oggetto.
 - **Eventi di una volta:** su una data precisa, con inizio, durata, una nota e "Solo se". Quelli conclusi sono segnati

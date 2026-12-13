@@ -26,7 +26,7 @@ Home Assistant does the switching, so it has to be on.
 - Fixed times or **sunrise and sunset**, earlier or later; bands can cross midnight.
 - A band ends after a duration, set to the minute, or **until sunrise or sunset**.
 - **Only if**: a band starts only if a sensor or a switch is on, or off.
-- **Calendar**: one-off events, "skip this time", and who else may add them.
+- **Calendar**: one-off events, also **for more objects at once**, "skip this time", and who else may add them.
 - **Copy** to other objects, with the same times or in sequence, and **saved programs**.
 - Both cards go **side by side** on large screens.
 - Light: no polling, a single timer for the next event.
@@ -80,6 +80,10 @@ It follows the seasons by itself.
 ### A pump only on Saturday, just this once
 In the calendar card: **+ Add** → *Pool pump* → **Once** → *Saturday* → 10:00 for 60 minutes → **Save**.
 The event disappears once its day is over.
+
+### A dinner outside: everything together
+**+ Add** → tick *Garden lights*, *Porch* and *Pool pump* → *Saturday* → 19:00 for 4 hours → **Save**.
+It is one event: change, skip or delete it for all of them. Each object is still switched on and off on its own.
 
 ### Not tonight
 Tap the event in the calendar → **Skip this time**. The weekly schedule is not touched, everybody sees who skipped it,
@@ -140,6 +144,10 @@ Each object is its entity ID, or `entity` with `name`, `icon` and `color`.
 - **Month**: dots for the weekly schedules, a circle for one-off events; tap a day to see it.
 - **One-off events**: a date, start, duration or sunrise/sunset, a note and "Only if". Finished ones are marked
   "done", can be deleted right away and are removed once their day is over.
+- **More objects in one event**: tick up to 20. Start, duration, note and "Only if" are the same for all. Scripts and
+  scenes, which have no duration, go only with each other. Who is not an administrator must be allowed on every one of
+  them, and the shortest of their limits counts. For objects that always go together, a Home Assistant light or switch
+  group works too.
 - **Skip this time** leaves out a single repetition, or an event. Everybody may do it, it shows who did, and it can be
   undone. If it is running, the object is switched off, if Day Bands had switched it on.
 - **Every week** (administrators): when adding, opens the weekly schedule of the object.

@@ -26,7 +26,7 @@ settimanale** degli oggetti e un **calendario** per quello che succede giorno pe
 - Orari fissi oppure **alba e tramonto**, in anticipo o in ritardo; fasce anche a cavallo della mezzanotte.
 - Una fascia finisce dopo una durata, al minuto, oppure **fino all'alba o al tramonto**.
 - **Solo se**: una fascia parte solo se un sensore o un interruttore è acceso, o spento.
-- **Calendario**: eventi di una volta, "salta questa volta" e chi altro può aggiungerne.
+- **Calendario**: eventi di una volta, anche **per più oggetti insieme**, "salta questa volta" e chi altro può aggiungerne.
 - **Copia** su altri oggetti, agli stessi orari o in sequenza, e **programmi salvati**.
 - Sugli schermi grandi le due card si dispongono **affiancate**.
 - Leggero: nessun controllo a intervalli, un solo timer per il prossimo evento.
@@ -80,6 +80,11 @@ Segue le stagioni da sola.
 ### La pompa solo sabato, per questa volta
 Nella card calendario: **+ Aggiungi** → *Pompa piscina* → **Una volta** → *sabato* → 10:00 per 60 minuti → **Salva**.
 L'evento sparisce quando il suo giorno è passato.
+
+### Una cena fuori: tutto insieme
+**+ Aggiungi** → spunta *Luci giardino*, *Portico* e *Pompa piscina* → *sabato* → 19:00 per 4 ore → **Salva**.
+È un evento solo: lo modifichi, lo salti o lo elimini per tutti. Ogni oggetto viene comunque acceso e spento per
+conto suo.
 
 ### Stasera no
 Tocca l'evento nel calendario → **Salta questa volta**. Il programma settimanale non cambia, si vede chi l'ha
@@ -141,6 +146,10 @@ Ogni oggetto è il suo entity ID, oppure `entity` con `name`, `icon` e `color`.
 - **Mese**: puntini per i programmi settimanali, un cerchio per gli eventi di una volta; tocca un giorno per vederlo.
 - **Eventi di una volta**: data, inizio, durata o alba/tramonto, una nota e "Solo se". Quelli finiti sono segnati
   "fatto", si possono eliminare subito e spariscono quando il giorno è passato.
+- **Più oggetti in un evento**: spuntane fino a 20. Inizio, durata, nota e "Solo se" valgono per tutti. Script e
+  scene, che non hanno durata, si scelgono solo tra loro. Chi non è amministratore deve essere abilitato su ciascuno,
+  e conta il limite più basso. Per oggetti che vanno sempre insieme va bene anche un gruppo di luci o interruttori di
+  Home Assistant.
 - **Salta questa volta** toglie una sola ripetizione, o un evento. Lo possono fare tutti, si vede chi l'ha fatto e si
   può annullare. Se è in corso, l'oggetto si spegne, se l'aveva acceso Day Bands.
 - **Ogni settimana** (amministratori): aggiungendo, apre il programma settimanale dell'oggetto.

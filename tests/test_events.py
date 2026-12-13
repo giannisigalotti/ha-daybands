@@ -165,3 +165,81 @@ async def test_length_until_the_sun_counts_for_the_limit(house: House) -> None:
         await house.engine.async_save_event(
             once("22:00", 0, until={"mode": "sunrise"}), ANNA
         )
+
+
+PUMP = "switch.pump"
+
+
+def together(start: str, duration: int, *entities: str, **more) -> dict:
+    event = once(start, duration, **more)
+    del event["entity_id"]
+    return {**event, "entities": list(entities or (LAMP, PUMP))}
+
+
+async def test_event_on_more_objects(house: House) -> None:
+    await house.start()
+    await house.set(PUMP, "off")
+    await house.engine.async_save_event(together("09:00", 10), ADMIN)
+    assert len({e["group"] for e in house.engine.events.values()}) == 1
+    await house.goto("2026-12-13 09:30")
+    assert sorted(house.take()) == [
+        f"turn_off {LAMP}",
+        f"turn_off {PUMP}",
+        f"turn_on {LAMP}",
+        f"turn_on {PUMP}",
+    ]
+
+
+async def test_change_the_objects_of_an_event(house: House) -> None:
+    await house.start()
+    await house.set(PUMP, "off")
+    first = await house.engine.async_save_event(together("07:30", 60), ADMIN)
+    await house.hass.async_block_till_done()
+    assert sorted(house.take()) == [f"turn_on {LAMP}", f"turn_on {PUMP}"]
+    # One object taken out: only that one is switched off.
+    await house.engine.async_save_event(together("07:30", 60, LAMP), ADMIN, first)
+    await house.hass.async_block_till_done()
+    assert house.take() == [f"turn_off {PUMP}"]
+    assert list(house.engine.events) == [first]
+    assert "group" not in house.engine.events[first]
+
+
+async def test_skip_and_delete_together(house: House) -> None:
+    await house.start()
+    await house.set(PUMP, "off")
+    first = await house.engine.async_save_event(together("09:00", 10), ADMIN)
+    await house.engine.async_skip(LAMP, key_of(house, "2026-12-13 09:00"), True, ANNA)
+    assert [o["skipped_by"] for o in house.engine.agenda(1)] == ["Anna", "Anna"]
+    other = house.engine.agenda(1)[1]
+    await house.engine.async_skip(other["entity_id"], other["key"], False, BOB)
+    assert [o["skipped_by"] for o in house.engine.agenda(1)] == [None, None]
+    await house.engine.async_delete_event(first, ADMIN)
+    assert house.engine.events == {}
+
+
+async def test_users_need_every_object(house: House) -> None:
+    await house.start()
+    await house.engine.async_set_allowed({LAMP: 60})
+    with pytest.raises(Refused, match="not_allowed"):
+        await house.engine.async_save_event(together("09:00", 10), ANNA)
+    assert house.engine.events == {}
+    await house.engine.async_set_allowed({LAMP: 60, PUMP: 30})
+    with pytest.raises(Refused, match="too_long"):
+        await house.engine.async_save_event(together("09:00", 45), ANNA)
+    first = await house.engine.async_save_event(together("09:00", 30), ANNA)
+    # Changing it does not count the event against itself.
+    await house.engine.async_save_event(together("09:10", 30), ANNA, first)
+    assert len(house.engine.events) == 2
+
+
+async def test_objects_that_do_not_go_together(house: House) -> None:
+    await house.start()
+    with pytest.raises(Refused, match="mixed"):
+        await house.engine.async_save_event(
+            together("09:00", 10, LAMP, "script.hello"), ADMIN
+        )
+    for bad in ([], [LAMP, LAMP]):
+        with pytest.raises(vol.Invalid):
+            await house.engine.async_save_event(
+                {**together("09:00", 10), "entities": bad}, ADMIN
+            )

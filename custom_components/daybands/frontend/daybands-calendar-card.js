@@ -34,6 +34,7 @@ const TEXTS = {
     repeatHint: "Choose the object: its weekly schedule opens.",
     editTitle: "Change the event",
     what: "What",
+    several: "You can choose more than one.",
     when: "When",
     date: "Date…",
     start: "Start",
@@ -62,6 +63,7 @@ const TEXTS = {
     most: "Longest, minutes",
     search: "Search in Home Assistant…",
     errors: {
+      mixed: "Scripts and scenes go only with each other.",
       past: "That moment has already passed.",
       no_end: "On that day sunset has already passed at the start.",
       no_sun: "There is no sunrise or sunset on that day.",
@@ -114,6 +116,7 @@ const TEXTS = {
     repeatHint: "Scegli l'oggetto: si apre il suo programma settimanale.",
     editTitle: "Modifica l'evento",
     what: "Cosa",
+    several: "Puoi sceglierne più di uno.",
     when: "Quando",
     date: "Data…",
     start: "Inizio",
@@ -142,6 +145,7 @@ const TEXTS = {
     most: "Massimo, minuti",
     search: "Cerca in Home Assistant…",
     errors: {
+      mixed: "Script e scene si scelgono solo tra loro.",
       past: "Quel momento è già passato.",
       no_end: "Quel giorno all'ora di inizio il tramonto è già passato.",
       no_sun: "Quel giorno non ci sono alba o tramonto.",
@@ -172,6 +176,8 @@ const FAR_DAYS = 366;
 const MONTHS_AHEAD = 11;
 // From this width the month and the chosen day are side by side.
 const WIDE = 640;
+// As many as the integration takes in one event.
+const MOST_TOGETHER = 20;
 
 const define = (shared) => {
   const { DOMAINS, RUN_DOMAINS, DAY, STYLE, escapeHtml, clock, length, cssColor, nowIn, capital } = shared;
@@ -252,7 +258,22 @@ const define = (shared) => {
     return [...skip, ...(mine ? ["edit", "delete"] : []), ...program];
   };
 
+  // An event on more objects comes once for each: here it is one, shown by the
+  // first whose schedule is not suspended.
+  const oneEach = (occurrences) => {
+    const rows = new Map();
+    for (const occurrence of occurrences) {
+      const group = occurrence.event?.group;
+      const id = group ? `${group}@${occurrence.start}` : occurrence;
+      if (!rows.has(id) || (rows.get(id).suspended && !occurrence.suspended)) rows.set(id, occurrence);
+    }
+    return [...rows.values()];
+  };
+
   const EXTRA = `
+    .icons { display: flex; flex: none; }
+    .icons .icon { background: color-mix(in srgb, var(--object) 22%, var(--card-background-color)); }
+    .icons .icon + .icon { margin-left: -14px; }
     .ev { display: flex; box-sizing: border-box; align-items: center; gap: 12px; text-align: left; width: 100%; padding: 10px 12px; border-radius: 14px; background: var(--db-surface); }
     .ev.off .icon, .ev.off .title { opacity: .55; }
     .tag { flex: none; max-width: 45%; font-size: 11px; font-weight: 600; border-radius: 10px; padding: 3px 8px; background: var(--primary-color); color: var(--text-primary-color); }
@@ -402,6 +423,8 @@ const define = (shared) => {
         (data) => {
           if (request !== this._request) return;
           const shown = new Set(this._entries.map((entry) => entry.entity));
+          // An event is changed as a whole, also the objects this card does not show.
+          this._all = data.occurrences;
           this._data = shown.size ? { ...data, occurrences: data.occurrences.filter((o) => shown.has(o.entity_id)) } : data;
           if (!this._widen()) this._refresh();
         },
@@ -454,7 +477,7 @@ const define = (shared) => {
     // With room, the weekly schedule of the object stays beside the choice of it.
     get _inline() {
       const page = this._page;
-      return Boolean(this._wide && page?.type === "form" && page.weekly && page.entity);
+      return Boolean(this._wide && page?.type === "form" && page.weekly && page.entities.length === 1);
     }
 
     _weeklyCard(entity) {
@@ -488,9 +511,16 @@ const define = (shared) => {
       return `<span class="icon" style="--object:${color}"><ha-icon icon="${escapeHtml(icon)}"></ha-icon></span>`;
     }
 
+    // The occurrences of the same event on its other objects, this one included.
+    _together(occurrence) {
+      const group = occurrence.event?.group;
+      return group ? this._all.filter((o) => o.event?.group === group && o.start === occurrence.start) : [occurrence];
+    }
+
     _occurrenceHtml(occurrence, date, clickable = true) {
       const t = textsFor(this._hass);
       const base = textsOf(this._hass);
+      const members = this._together(occurrence);
       const parts = [whenText(occurrence, this._hass.config.time_zone, t, date)];
       if (occurrence.only_if) parts.push(conditionText(occurrence, base, this._stateName));
       if (occurrence.event?.note) parts.push(occurrence.event.note);
@@ -499,13 +529,16 @@ const define = (shared) => {
       let off = true;
       if (occurrence.skipped_by !== null) tag = `<span class="tag warn">${escapeHtml(t.skippedBy(occurrence.skipped_by))}</span>`;
       else if (occurrence.left_out) tag = `<span class="tag warn">${escapeHtml(t.leftOut(this._stateName(occurrence.left_out.entity_id)))}</span>`;
-      else if (occurrence.suspended) tag = `<span class="tag warn">${escapeHtml(t.suspended)}</span>`;
+      else if (members.every((o) => o.suspended)) tag = `<span class="tag warn">${escapeHtml(t.suspended)}</span>`;
       else if ((off = isOver(occurrence, Date.now())) && occurrence.event_id) tag = `<span class="tag done">${escapeHtml(t.done)}</span>`;
       clickable &&= !this._config.read_only;
       const element = clickable ? "button" : "div";
       const act = clickable ? `data-act="show" data-value="${escapeHtml(`${occurrence.entity_id}|${occurrence.key}`)}"` : "";
-      return `<${element} class="ev${off ? " off" : ""}" ${act}>${this._iconHtml(occurrence.entity_id)}
-        <span class="title"><span class="name">${escapeHtml(this._look(occurrence.entity_id).name)}</span>
+      const names = members.map((o) => this._look(o.entity_id).name);
+      const name = names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ");
+      const icons = members.slice(0, 3).map((o) => this._iconHtml(o.entity_id)).join("");
+      return `<${element} class="ev${off ? " off" : ""}" ${act}>${members.length > 1 ? `<span class="icons">${icons}</span>` : icons}
+        <span class="title"><span class="name">${escapeHtml(name)}</span>
         <span class="times">${escapeHtml(parts.join(" · "))}</span></span>${tag}</${element}>`;
     }
 
@@ -541,7 +574,7 @@ const define = (shared) => {
       const name = escapeHtml(this._dayTitle(shown));
       const title =
         shown === today ? `<b>${name}</b>` : `<button class="date" data-act="today" title="${escapeHtml(t.backToday)}">${name}</button>`;
-      const list = found.map((o) => this._occurrenceHtml(o, shown)).join("");
+      const list = oneEach(found).map((o) => this._occurrenceHtml(o, shown)).join("");
       const further = next
         ? `<button class="link" data-act="goto" data-value="${next}">${escapeHtml(t.next)}: ${escapeHtml(dateText(next, language, { weekday: "long", day: "numeric", month: "long" }))} ›</button>`
         : "";
@@ -570,7 +603,7 @@ const define = (shared) => {
       const selected = this._monthDay;
       const shown = byDay(this._data.occurrences, this._hass.config.time_zone, today).get(selected) || [];
       return `<h4>${escapeHtml(this._dayTitle(selected))}</h4>
-        ${shown.map((o) => this._occurrenceHtml(o, selected)).join("") || `<div class="hint">${escapeHtml(t.nothing)}</div>`}
+        ${oneEach(shown).map((o) => this._occurrenceHtml(o, selected)).join("") || `<div class="hint">${escapeHtml(t.nothing)}</div>`}
         ${selected >= today ? this._addButton() : ""}`;
     }
 
@@ -633,8 +666,10 @@ const define = (shared) => {
       const menu = actions
         .map((act) => `<button data-act="${act}" class="${act === "delete" ? "remove" : ""}" ${this._page.busy ? "disabled" : ""}>${escapeHtml(labels[act])}</button>`)
         .join("");
+      const members = this._together(occurrence);
+      const all = members.length > 2 ? `<div class="hint">${escapeHtml(members.map((o) => this._stateName(o.entity_id)).join(", "))}</div>` : "";
       return `${this._backButton()}<h2>${escapeHtml(this._dayTitle(date))}</h2>
-        ${this._occurrenceHtml(occurrence, null, false)}
+        ${this._occurrenceHtml(occurrence, null, false)}${all}
         ${menu ? `<div class="menu">${menu}</div>` : ""}
         <div class="hint">${escapeHtml(capital(hints.join(". ")))}</div>${this._errorHtml()}`;
     }
@@ -661,8 +696,8 @@ const define = (shared) => {
       const now = nowIn(this._hass.config.time_zone);
       const soon = Math.min(Math.ceil((now.minutes + 1) / 15) * 15, DAY - 1);
       const choices = this._choices("");
-      const entity = choices.length === 1 ? choices[0] : null;
-      const page = { type: "form", event_id: null, entity, date: date || now.date, other: false, mode: "time", start: soon, offset: 0, until: null, showSun: false, duration: 60, note: "", only_if: null, search: "" };
+      const entities = choices.length === 1 ? [choices[0]] : [];
+      const page = { type: "form", event_id: null, entities, date: date || now.date, other: false, mode: "time", start: soon, offset: 0, until: null, showSun: false, duration: 60, note: "", only_if: null, search: "" };
       this._fit(page);
       return page;
     }
@@ -673,7 +708,7 @@ const define = (shared) => {
       return {
         type: "form",
         event_id: occurrence.event_id,
-        entity: event.entity_id,
+        entities: this._together(occurrence).map((o) => o.entity_id),
         date: event.date,
         other: true,
         mode: event.mode,
@@ -689,26 +724,37 @@ const define = (shared) => {
     }
 
     // The longest duration this user may ask for.
-    _longest(entity) {
-      return this._data.user.admin || !entity ? DAY : this._data.allowed[entity] || DAY;
+    _longest(entities) {
+      if (this._data.user.admin) return DAY;
+      return Math.min(DAY, ...entities.map((id) => this._data.allowed[id] || DAY));
     }
 
     _fit(page) {
-      page.duration = Math.min(page.duration, this._longest(page.entity));
+      page.duration = Math.min(page.duration, this._longest(page.entities));
+    }
+
+    // Objects that are run have no duration: they do not go with the others.
+    _pick(page, entity) {
+      const run = (id) => RUN_DOMAINS.includes(id.split(".")[0]);
+      if (page.entities.includes(entity)) page.entities = page.entities.filter((id) => id !== entity);
+      else if (page.entities.some((id) => run(id) !== run(entity))) page.entities = [entity];
+      else if (page.entities.length < MOST_TOGETHER) page.entities = [...page.entities, entity];
+      if (page.entities.includes(page.only_if?.entity_id)) page.only_if = null;
+      this._fit(page);
     }
 
     _choiceList() {
       const base = textsOf(this._hass);
       const page = this._page.form || this._page;
       let found = this._choices(page.search);
-      if (page.entity) found = [page.entity, ...found.filter((id) => id !== page.entity)];
+      found = [...page.entities, ...found.filter((id) => !page.entities.includes(id))];
       // With many objects only the first ones, until one searches.
-      const limit = page.search ? LISTED : this._wide ? 6 : 4;
+      const limit = Math.max(page.search ? LISTED : this._wide ? 6 : 4, page.entities.length);
       return (
         found
           .slice(0, limit)
           .map((id) => {
-            const on = id === page.entity;
+            const on = page.entities.includes(id);
             return `<button class="target" data-act="entity" data-value="${escapeHtml(id)}" aria-pressed="${on}">${this._iconHtml(id)}
               <span class="title"><span class="name">${escapeHtml(this._stateName(id))}</span>
               <span class="times">${escapeHtml(base.editor.domains[id.split(".")[0]])}</span></span>${on ? "✓" : ""}</button>`;
@@ -764,7 +810,7 @@ const define = (shared) => {
             <button data-act="duration" data-value="-1">−</button>
             <input id="duration" class="minutes" type="number" inputmode="numeric" min="1" max="${longest}" value="${page.duration}" aria-label="${escapeHtml(t.duration)}">
             <span class="label">${escapeHtml(t.minutes)}</span><button data-act="duration" data-value="1">+</button></span></div>`;
-      const limit = longest < DAY ? `<div class="hint">${escapeHtml(t.longest(this._stateName(page.entity), length(longest)))}</div>` : "";
+      const limit = longest < DAY ? `<div class="hint">${escapeHtml(t.longest(this._stateName(page.entities.find((id) => this._longest([id]) === longest)), length(longest)))}</div>` : "";
       return `${ends}${value}${limit}`;
     }
 
@@ -791,6 +837,7 @@ const define = (shared) => {
               .map(([value, label, on]) => `<button data-act="repeat" data-value="${value}" aria-pressed="${Boolean(on)}">${escapeHtml(capital(label))}</button>`)
               .join("")}</div>`;
       return `<div class="label">${escapeHtml(t.what)}</div>
+        ${page.weekly || page.event_id ? "" : `<div class="hint">${escapeHtml(t.several)}</div>`}
         ${searchable ? `<input id="choice-search" class="field" type="search" value="${escapeHtml(page.search)}" placeholder="${escapeHtml(t.search)}" aria-label="${escapeHtml(t.search)}">` : ""}
         <div class="list choices">${this._choiceList()}</div>
         ${repeat}`;
@@ -810,8 +857,8 @@ const define = (shared) => {
       const dates = quick
         .map(([date, label]) => `<button data-act="date" data-value="${date}" aria-pressed="${isQuick && date === page.date}">${escapeHtml(capital(label))}</button>`)
         .join("");
-      const run = page.entity && RUN_DOMAINS.includes(page.entity.split(".")[0]);
-      const longest = this._longest(page.entity);
+      const run = page.entities.length && RUN_DOMAINS.includes(page.entities[0].split(".")[0]);
+      const longest = this._longest(page.entities);
       const condition = page.only_if
         ? `<div class="cond"><div class="bar"><span class="label">${escapeHtml(base.condition.title)}</span>
             <button class="remove" data-act="cond-remove">${escapeHtml(base.condition.remove)}</button></div>
@@ -830,14 +877,16 @@ const define = (shared) => {
           <input id="note" class="text" type="text" maxlength="60" placeholder="${escapeHtml(t.optional)}" value="${escapeHtml(page.note)}"></label>
         ${condition}
         ${this._errorHtml()}
-        ${page.entity ? "" : `<div class="hint">${escapeHtml(t.choose)}</div>`}
-        <button class="panel-save" data-act="save" ${page.entity && !page.busy ? "" : "disabled"}>${escapeHtml(t.save)}</button>`;
+        ${page.entities.length ? "" : `<div class="hint">${escapeHtml(t.choose)}</div>`}
+        <button class="panel-save" data-act="save" ${page.entities.length && !page.busy ? "" : "disabled"}>${escapeHtml(t.save)}</button>`;
     }
 
     _eventOf(page) {
       const start = page.mode === "time" ? page.start : page.offset;
-      const event = { entity_id: page.entity, date: page.date, mode: page.mode, start, note: page.note.trim() };
-      if (!RUN_DOMAINS.includes(page.entity.split(".")[0])) {
+      const [first] = page.entities;
+      const what = page.entities.length > 1 ? { entities: page.entities } : { entity_id: first };
+      const event = { ...what, date: page.date, mode: page.mode, start, note: page.note.trim() };
+      if (!RUN_DOMAINS.includes(first.split(".")[0])) {
         if (page.until) event.until = page.until;
         else event.duration = page.duration;
       }
@@ -849,7 +898,8 @@ const define = (shared) => {
 
     _conditionList() {
       const base = textsOf(this._hass);
-      const found = conditions(this._hass, this._page.form.entity, this._page.search);
+      const chosen = this._page.form.entities;
+      const found = conditions(this._hass, chosen[0] || null, this._page.search).filter((id) => !chosen.includes(id));
       return (
         found
           .slice(0, LISTED)
@@ -962,12 +1012,12 @@ const define = (shared) => {
       } else if (act === "program") return this._showProgram(this._find(page.id).entity_id);
       else if (act === "repeat") {
         page.weekly = value === "weekly";
-        if (page.weekly && page.entity && !this._wide) return this._showProgram(page.entity);
+        if (page.weekly && page.entities.length > 1) page.entities = [];
+        if (page.weekly && page.entities.length && !this._wide) return this._showProgram(page.entities[0]);
       } else if (act === "entity") {
         if (page.weekly && !this._wide) return this._showProgram(value);
-        page.entity = value;
-        if (page.only_if?.entity_id === value) page.only_if = null;
-        this._fit(page);
+        if (page.weekly) page.entities = [value];
+        else this._pick(page, value);
       } else if (act === "date") {
         page.date = value;
         page.other = false;
@@ -977,7 +1027,7 @@ const define = (shared) => {
       else if (act === "start-offset") page.offset = Math.max(-720, Math.min(720, page.offset + 5 * Number(value)));
       else if (act === "end") page.until = value === "duration" ? null : { mode: value, offset: page.until?.offset || 0 };
       else if (act === "end-offset") page.until.offset = Math.max(-720, Math.min(720, page.until.offset + 5 * Number(value)));
-      else if (act === "duration") page.duration = Math.min(stepDuration(page.duration, value > 0), this._longest(page.entity));
+      else if (act === "duration") page.duration = Math.min(stepDuration(page.duration, value > 0), this._longest(page.entities));
       else if (act === "cond-open") this._page = { type: "condition", form: page, search: "" };
       else if (act === "cond-back") this._page = page.form;
       else if (act === "cond-pick") {
@@ -1076,8 +1126,9 @@ const define = (shared) => {
       const slot = this.shadowRoot.querySelector(".weekly");
       if (!slot) this._child = null;
       else {
-        if (this._childEntity !== page.entity || !this._child) this._child = this._weeklyCard(page.entity);
-        this._childEntity = page.entity;
+        const [entity] = page.entities;
+        if (this._childEntity !== entity || !this._child) this._child = this._weeklyCard(entity);
+        this._childEntity = entity;
         slot.append(this._child);
       }
     }
@@ -1134,7 +1185,7 @@ const define = (shared) => {
     }
   }
 
-  DayBandsCalendarCard.logic = { monthCells, shiftMonth, daysNeeded, byDay, whenText, actionsFor, TEXTS };
+  DayBandsCalendarCard.logic = { monthCells, shiftMonth, daysNeeded, byDay, whenText, actionsFor, oneEach, TEXTS };
   customElements.define("daybands-calendar-card", DayBandsCalendarCard);
   customElements.define("daybands-calendar-card-editor", DayBandsCalendarCardEditor);
 

@@ -74,3 +74,9 @@ settimanali sia negli eventi di una volta (che ora possono anche iniziare con il
 - Nelle viste a sezioni le card chiedono tutta la sezione (`columns: full`): basta allargare la sezione.
 - Nel modulo largo "Ogni settimana" apre il programma nella colonna destra.
 
+## Eventi su più oggetti (13/12/2026)
+- Un evento del calendario può avere fino a 20 oggetti. Il motore tiene un evento per oggetto, legati da `group`:
+  si modificano, saltano ed eliminano insieme.
+- Script e scene solo tra loro. Gli utenti normali devono essere abilitati su tutti.
+- I programmi settimanali restano per oggetto: per quelli c'è "Copia su altri oggetti".
+

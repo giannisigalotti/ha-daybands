@@ -20,7 +20,7 @@ globalThis.customElements = {
 require(process.argv[1]);
 require(process.argv[2]);
 setImmediate(() => {
-  const { monthCells, shiftMonth, daysNeeded, byDay, whenText, actionsFor, TEXTS } = registry["daybands-calendar-card"].logic;
+  const { monthCells, shiftMonth, daysNeeded, byDay, whenText, actionsFor, oneEach, TEXTS } = registry["daybands-calendar-card"].logic;
   const zone = "Europe/Rome";
   const at = (start, end, more = {}) => ({ start, end, event_id: null, event: null, skipped_by: null, suspended: false, ...more });
   const night = at("2026-12-12T22:00:00+00:00", "2026-12-13T02:00:00+00:00");
@@ -47,6 +47,10 @@ setImmediate(() => {
       actionsFor({ ...morning, skipped_by: "Anna" }, bob, before), actionsFor({ ...morning, suspended: true }, admin, before),
       actionsFor(once, anna, Date.parse(once.end)), actionsFor(once, bob, Date.parse(once.end)), actionsFor(morning, admin, Date.parse(morning.end)),
     ],
+    rows: oneEach([
+      { entity_id: "a", start: "1", suspended: true, event: { group: "g" } }, { entity_id: "b", start: "1", event: { group: "g" } },
+      { entity_id: "c", start: "1", event: {} }, { entity_id: "d", start: "1", event: null }, { entity_id: "a", start: "2", event: { group: "g" } },
+    ]).map((o) => o.entity_id),
     same: JSON.stringify(Object.keys(TEXTS.en)) === JSON.stringify(Object.keys(TEXTS.it)),
   }));
 });
@@ -100,4 +104,5 @@ def test_logic() -> None:
         [],
         ["program"],
     ]
+    assert out["rows"] == ["b", "c", "d", "a"]
     assert out["same"]

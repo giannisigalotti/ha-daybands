@@ -28,6 +28,8 @@ CONDITION_DOMAINS = (
 
 # Limits of the one-off events.
 MAX_EVENTS = 500
+# Objects one event can be made for at once.
+MAX_GROUP = 20
 MAX_DAYS_AHEAD = 366
 
 # Minutes after a switch-off at which the result is checked. Every check but the

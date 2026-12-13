@@ -34,11 +34,13 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+import voluptuous as vol
 
 from .const import (
     DOMAIN,
     MAX_DAYS_AHEAD,
     MAX_EVENTS,
+    MAX_GROUP,
     NOTIFICATIONS,
     OFF_CHECKS,
     RUN_DOMAINS,
@@ -254,15 +256,16 @@ class Engine:
             self.programs[entity_id] = program
         await self._async_changed(entity_id)
 
-    async def _async_changed(self, entity_id: str) -> None:
-        """Apply a change of what is scheduled for an entity."""
+    async def _async_changed(self, *entity_ids: str) -> None:
+        """Apply a change of what is scheduled for some entities."""
         now = dt_util.utcnow()
-        self._edited_at[entity_id] = now
-        if memory := self.memory.get(entity_id):
-            # Bands that are no longer wanted are forgotten.
-            keys = {o.key for o in self._occurrences(entity_id, now)}
-            memory.bands = {k: v for k, v in memory.bands.items() if k in keys}
-            memory.skipped = None
+        for entity_id in entity_ids:
+            self._edited_at[entity_id] = now
+            if memory := self.memory.get(entity_id):
+                # Bands that are no longer wanted are forgotten.
+                keys = {o.key for o in self._occurrences(entity_id, now)}
+                memory.bands = {k: v for k, v in memory.bands.items() if k in keys}
+                memory.skipped = None
         await self._async_evaluate()
 
     def _occurrences(self, entity_id: str, now: datetime) -> list[Occurrence]:
@@ -284,15 +287,32 @@ class Engine:
     async def async_save_event(
         self, data: dict[str, Any], user: User, event_id: str | None = None
     ) -> str:
-        """Add a one-off event, or change the one with this id."""
+        """Add a one-off event, or change the one with this id.
+
+        With `entities` the same event is made for each of them: they share a
+        group, and are changed, skipped and deleted together.
+        """
         previous = None
         if event_id is not None:
             if (previous := self.events.get(event_id)) is None:
                 raise Refused("not_found")
             if not user.admin and previous["user_id"] != user.id:
                 raise Refused("unauthorized")
-        event = validate_event(data)
-        entity_id = event["entity_id"]
+        data = dict(data)
+        entities = data.pop("entities", None)
+        if entities is None:
+            entities = [data.get("entity_id")]
+        elif (
+            not isinstance(entities, list)
+            or not 0 < len(entities) <= MAX_GROUP
+            or len({str(e) for e in entities}) != len(entities)
+        ):
+            raise vol.Invalid("a list of different entities is needed")
+        events = [validate_event({**data, "entity_id": e}) for e in entities]
+        if len({event["kind"] for event in events}) > 1:
+            raise Refused("mixed")
+        # The moment is the same for all of them.
+        event = events[0]
         now = dt_util.utcnow()
         if (occurrence := event_occurrence(self.hass, "new", event)) is None:
             # No such sunrise or sunset, or the end comes before the start.
@@ -302,25 +322,44 @@ class Engine:
         today = dt_util.now().date()
         if (date.fromisoformat(event["date"]) - today).days > MAX_DAYS_AHEAD:
             raise Refused("too_far")
-        if previous is None and len(self.events) >= MAX_EVENTS:
+        members = self._members(event_id) if event_id is not None else []
+        if len(self.events) - len(members) + len(events) > MAX_EVENTS:
             raise Refused("too_many")
         if not user.admin:
-            self._check_allowed(event, occurrence, event_id)
-        event_id = event_id or uuid.uuid4().hex[:12]
+            for event in events:
+                self._check_allowed(event, occurrence, members)
+        # Those that stay keep their id: what is running goes on.
+        kept = {self.events[i]["entity_id"]: i for i in members}
+        if len(events) == 1 and event_id is not None:
+            kept = {events[0]["entity_id"]: event_id}
+        group = None
+        if len(events) > 1:
+            group = (previous or {}).get("group") or uuid.uuid4().hex[:12]
         # It stays of who made it, also when an administrator changes it.
         owner = previous or {"user_id": user.id, "user_name": user.name}
-        self.events[event_id] = {
-            **event,
-            "user_id": owner["user_id"],
-            "user_name": owner["user_name"],
-        }
-        if previous and previous["entity_id"] != entity_id:
-            await self._async_changed(previous["entity_id"])
-        await self._async_changed(entity_id)
-        return event_id
+        changed = {self.events.pop(i)["entity_id"] for i in members}
+        saved = []
+        for event in events:
+            new_id = kept.get(event["entity_id"]) or uuid.uuid4().hex[:12]
+            self.events[new_id] = {
+                **event,
+                **({"group": group} if group else {}),
+                "user_id": owner["user_id"],
+                "user_name": owner["user_name"],
+            }
+            saved.append(new_id)
+            changed.add(event["entity_id"])
+        await self._async_changed(*changed)
+        return saved[0]
+
+    def _members(self, event_id: str) -> list[str]:
+        """Return the events that go together with one, itself included."""
+        if not (group := self.events[event_id].get("group")):
+            return [event_id]
+        return [i for i, e in self.events.items() if e.get("group") == group]
 
     def _check_allowed(
-        self, event: dict[str, Any], new: Occurrence, event_id: str | None
+        self, event: dict[str, Any], new: Occurrence, replaced: list[str]
     ) -> None:
         """Keep the events of those who are not administrators within limits."""
         entity_id = event["entity_id"]
@@ -332,7 +371,7 @@ class Engine:
         spans = [(new.start, new.end)]
         for other_id, other in self.events.items():
             if (
-                other_id != event_id
+                other_id not in replaced
                 and other["entity_id"] == entity_id
                 and (occurrence := event_occurrence(self.hass, other_id, other))
             ):
@@ -354,32 +393,41 @@ class Engine:
             raise Refused("not_found")
         if not user.admin and event["user_id"] != user.id:
             raise Refused("unauthorized")
-        del self.events[event_id]
-        await self._async_changed(event["entity_id"])
+        members = self._members(event_id)
+        await self._async_changed(*{self.events.pop(i)["entity_id"] for i in members})
 
     async def async_skip(
         self, entity_id: str, key: str, skipped: bool, user: User
     ) -> None:
-        """Leave out one occurrence, or put it back. Anybody may."""
-        name = f"{entity_id}|{key}"
+        """Leave out one occurrence, or put it back. Anybody may.
+
+        Of an event on more objects it is left out for all of them.
+        """
+        now = dt_util.utcnow()
+        found = next((o for o in self._agenda_of(entity_id, now) if o.key == key), None)
+        together = [(entity_id, key, found)]
+        if found and found.event_id:
+            together = []
+            for member in self._members(found.event_id):
+                event = self.events[member]
+                if other := event_occurrence(self.hass, member, event):
+                    together.append((event["entity_id"], other.key, other))
         if not skipped:
-            if self.skips.pop(name, None) is None:
+            removed = [self.skips.pop(f"{e}|{k}", None) for e, k, _ in together]
+            if not any(removed):
                 raise Refused("not_found")
         else:
-            now = dt_util.utcnow()
-            found = next(
-                (o for o in self._agenda_of(entity_id, now) if o.key == key), None
-            )
             if found is None:
                 raise Refused("not_found")
             if max(found.start, found.end) <= now:
                 raise Refused("past")
-            self.skips[name] = {
-                "end": max(found.start, found.end).isoformat(),
-                "user_id": user.id,
-                "user_name": user.name,
-            }
-        await self._async_changed(entity_id)
+            for other_entity, other_key, other in together:
+                self.skips[f"{other_entity}|{other_key}"] = {
+                    "end": max(other.start, other.end).isoformat(),
+                    "user_id": user.id,
+                    "user_name": user.name,
+                }
+        await self._async_changed(*{e for e, _, _ in together})
 
     async def async_set_allowed(self, allowed: dict[str, int]) -> None:
         """Choose where everybody may add events."""

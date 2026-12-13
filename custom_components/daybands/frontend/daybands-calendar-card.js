@@ -16,6 +16,7 @@ const TEXTS = {
     notLoaded: "Add the Day Bands integration first.",
     failed: "Could not read the calendar.",
     today: "Today",
+    sinceYesterday: "since yesterday",
     tomorrow: "Tomorrow",
     nothing: "Nothing scheduled",
     add: "+ Add",
@@ -49,7 +50,7 @@ const TEXTS = {
     remove: "Delete",
     program: "Open the weekly schedule",
     skipHint: "Only this time is left out. Everybody may do it, and it can be undone.",
-    running: "It is running: skipping switches it off.",
+    running: "It is running: skipping switches it off, if Day Bands switched it on.",
     over: "It is over.",
     weekly: "every week",
     addedBy: (name) => `added by ${name}`,
@@ -87,6 +88,7 @@ const TEXTS = {
     notLoaded: "Aggiungi prima l'integrazione Day Bands.",
     failed: "Lettura del calendario non riuscita.",
     today: "Oggi",
+    sinceYesterday: "da ieri",
     tomorrow: "Domani",
     nothing: "Niente in programma",
     add: "+ Aggiungi",
@@ -120,7 +122,7 @@ const TEXTS = {
     remove: "Elimina",
     program: "Apri il programma settimanale",
     skipHint: "Salta solo questa volta. Lo possono fare tutti, e si può annullare.",
-    running: "È in corso: saltandola si spegne.",
+    running: "È in corso: saltandola si spegne, se l'ha acceso Day Bands.",
     over: "È già passata.",
     weekly: "ogni settimana",
     addedBy: (name) => `aggiunto da ${name}`,
@@ -195,12 +197,16 @@ const define = (shared) => {
     return far || daysBetween(today, day || today) >= NEAR_DAYS ? FAR_DAYS : NEAR_DAYS;
   };
 
-  // Occurrences by local day; what still runs from yesterday is under today.
-  const byDay = (occurrences, timeZone, today) => {
+  // Occurrences by local day; what still runs from yesterday is under today, and
+  // goes away once it is over.
+  const byDay = (occurrences, timeZone, today, now = Date.now()) => {
     const days = new Map();
     for (const occurrence of occurrences) {
       let { date } = nowIn(timeZone, new Date(occurrence.start));
-      if (date < today) date = today;
+      if (date < today) {
+        if (isOver(occurrence, now)) continue;
+        date = today;
+      }
       if (!days.has(date)) days.set(date, []);
       days.get(date).push(occurrence);
     }
@@ -211,7 +217,7 @@ const define = (shared) => {
     const start = nowIn(timeZone, new Date(occurrence.start));
     const minutes = Math.round((Date.parse(occurrence.end) - Date.parse(occurrence.start)) / 60000);
     if (!minutes) return `${t.runs} ${clock(start.minutes)}`;
-    if (date && start.date < date) return `${t.until} ${clock(nowIn(timeZone, new Date(occurrence.end)).minutes)}`;
+    if (date && start.date < date) return `${t.sinceYesterday}, ${t.until} ${clock(nowIn(timeZone, new Date(occurrence.end)).minutes)}`;
     return `${clock(start.minutes)} ${t.for} ${length(minutes)}`;
   };
 

@@ -39,7 +39,7 @@ setImmediate(() => {
       daysNeeded("2026-12-13", null), daysNeeded("2026-12-13", null, "2027-02-10"), daysNeeded("2026-12-13", null, "2027-02-11"),
       daysNeeded("2026-12-13", "2027-01"), daysNeeded("2026-12-13", "2027-03"), daysNeeded("2026-12-13", null, null, true),
     ],
-    byDay: [...byDay([night, morning, run], zone, "2026-12-13")].map(([d, l]) => [d, l.length]),
+    byDay: [before, Date.parse(night.end)].map((now) => [...byDay([night, morning, run], zone, "2026-12-13", now)].map(([d, l]) => [d, l.length])),
     when: [whenText(night, zone, TEXTS.it, "2026-12-13"), whenText(night, zone, TEXTS.it), whenText(morning, zone, TEXTS.it, "2026-12-13"), whenText(run, zone, TEXTS.it)],
     actions: [
       actionsFor(morning, anna, before), actionsFor(morning, admin, before),
@@ -77,10 +77,13 @@ def test_logic() -> None:
     ]
     assert out["months"] == ["2027-01", "2025-12"]
     assert out["days"] == [60, 60, 366, 60, 113, 366]
-    # What runs since yesterday is shown under today.
-    assert out["byDay"] == [["2026-12-13", 2], ["2026-12-14", 1]]
+    # What runs since yesterday is shown under today, until it is over.
+    assert out["byDay"] == [
+        [["2026-12-13", 2], ["2026-12-14", 1]],
+        [["2026-12-13", 1], ["2026-12-14", 1]],
+    ]
     assert out["when"] == [
-        "fino alle 03:00",
+        "da ieri, fino alle 03:00",
         "23:00 per 4h",
         "07:00 per 10′",
         "esegue alle 23:00",

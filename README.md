@@ -54,7 +54,7 @@ back to today, and the **month**. Add it to a dashboard like the Day Bands card 
 - **Repeat every week** (administrators only): from "+ Add", opens the weekly schedule of the object.
 - **One-off events:** on a date, with start, duration, a note and "Only if". Finished ones are marked "done", can be deleted right away and are removed once their day is over.
 - **Skip this time:** leaves out a single repetition, or an event. Everybody may do it, it shows who did, and it can be
-  undone. If it is running, the object is switched off.
+  undone. If it is running, the object is switched off, if Day Bands had switched it on.
 - **Who may add** (⋯ menu, administrators only): choose the objects on which other users may create events too, and the
   longest duration. Everybody changes and deletes their own. Weekly schedules stay with the administrator. Permissions
   are checked by the integration, not by the card.

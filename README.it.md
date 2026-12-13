@@ -56,7 +56,7 @@ andare avanti e indietro fino a oggi, e il **mese**. Si aggiunge alla plancia co
 - **Eventi di una volta:** su una data precisa, con inizio, durata, una nota e "Solo se". Quelli conclusi sono segnati
   "fatto", si possono eliminare subito e a fine giornata si cancellano da soli.
 - **Salta questa volta:** toglie una sola ripetizione, o un evento. Lo possono fare tutti, si vede chi è stato e si
-  può annullare. Se è in corso, l'oggetto si spegne.
+  può annullare. Se è in corso, l'oggetto si spegne, se l'aveva acceso Day Bands.
 - **Chi può aggiungere** (menu ⋯, solo amministratore): scegli gli oggetti su cui anche gli altri utenti possono
   creare eventi, e la durata massima. Ognuno modifica e cancella i propri. I programmi settimanali restano
   dell'amministratore. I permessi li controlla l'integrazione, non la card.

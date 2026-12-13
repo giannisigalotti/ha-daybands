@@ -6,13 +6,16 @@
 const TEXTS = {
   en: {
     title: "Calendar",
-    agenda: "Agenda",
+    day: "Day",
     month: "Month",
+    dayBefore: "Day before",
+    dayAfter: "Day after",
+    backToday: "Back to today",
+    next: "Next",
     loading: "Loading…",
     notLoaded: "Add the Day Bands integration first.",
     failed: "Could not read the calendar.",
     today: "Today",
-    showMore: "Show more",
     tomorrow: "Tomorrow",
     nothing: "Nothing scheduled",
     add: "+ Add",
@@ -26,6 +29,8 @@ const TEXTS = {
     runs: "runs at",
     until: "until",
     newTitle: "New event",
+    repeat: "Repeat",
+    repeatHint: "Choose the object: its weekly schedule opens.",
     editTitle: "Change the event",
     what: "What",
     when: "When",
@@ -70,13 +75,16 @@ const TEXTS = {
   },
   it: {
     title: "Calendario",
-    agenda: "Agenda",
+    day: "Giorno",
     month: "Mese",
+    dayBefore: "Giorno prima",
+    dayAfter: "Giorno dopo",
+    backToday: "Torna a oggi",
+    next: "Prossimo",
     loading: "Lettura…",
     notLoaded: "Aggiungi prima l'integrazione Day Bands.",
     failed: "Lettura del calendario non riuscita.",
     today: "Oggi",
-    showMore: "Mostra altri",
     tomorrow: "Domani",
     nothing: "Niente in programma",
     add: "+ Aggiungi",
@@ -90,6 +98,8 @@ const TEXTS = {
     runs: "esegue alle",
     until: "fino alle",
     newTitle: "Nuovo evento",
+    repeat: "Ripeti",
+    repeatHint: "Scegli l'oggetto: si apre il suo programma settimanale.",
     editTitle: "Modifica l'evento",
     what: "Cosa",
     when: "Quando",
@@ -134,8 +144,6 @@ const TEXTS = {
   },
 };
 
-// The agenda lists this many days that have something, and as many more on request.
-const AGENDA_DAYS = 7;
 // Days asked for at first, and when those are not enough: a year, as far as events go.
 const NEAR_DAYS = 60;
 const FAR_DAYS = 366;
@@ -174,18 +182,13 @@ const define = (shared) => {
     return date.toISOString().slice(0, 7);
   };
 
-  // How many days, today included, to ask for.
-  const daysNeeded = (today, month, far) => {
-    const least = far ? FAR_DAYS : NEAR_DAYS;
-    if (!month) return least;
-    const cells = monthCells(month);
-    return Math.max(least, daysBetween(today, cells[cells.length - 1].date) + 1);
-  };
-
-  // The dates the agenda lists, and whether there may be others after them.
-  const agendaDates = (days, wanted, far) => {
-    const dates = [...days.keys()];
-    return { dates: dates.slice(0, wanted), more: dates.length > wanted || (!far && dates.length > 0) };
+  // How many days, today included, to ask for: enough for the month or the day shown.
+  const daysNeeded = (today, month, day, far) => {
+    if (month) {
+      const cells = monthCells(month);
+      return Math.max(far ? FAR_DAYS : NEAR_DAYS, daysBetween(today, cells[cells.length - 1].date) + 1);
+    }
+    return far || daysBetween(today, day || today) >= NEAR_DAYS ? FAR_DAYS : NEAR_DAYS;
   };
 
   // Occurrences by local day; what still runs from yesterday is under today.
@@ -230,6 +233,7 @@ const define = (shared) => {
     h4 { margin: 8px 0 0; font-size: 13px; color: var(--db-muted); }
     .nav { display: flex; justify-content: space-between; align-items: center; }
     .nav button { width: 44px; height: 44px; font-size: 22px; }
+    .nav button.date { width: auto; font-size: inherit; font-weight: 700; color: var(--primary-color); }
     .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
     .grid .letter { width: auto; }
     .grid button { height: 44px; border-radius: 10px; font-size: 14px; border: 1px solid transparent; }
@@ -265,7 +269,7 @@ const define = (shared) => {
           { name: "title", selector: { text: {} } },
           {
             name: "view",
-            selector: { select: { mode: "dropdown", options: [{ value: "agenda", label: t.agenda }, { value: "month", label: t.month }] } },
+            selector: { select: { mode: "dropdown", options: [{ value: "day", label: t.day }, { value: "month", label: t.month }] } },
           },
         ],
         computeLabel: (field) => t.editor[field.name],
@@ -273,14 +277,15 @@ const define = (shared) => {
     }
 
     setConfig(config) {
-      this._config = { view: "agenda", ...config };
-      this._view = this._config.view === "month" ? "month" : "agenda";
+      this._config = { view: "day", ...config };
+      this._view = this._config.view === "month" ? "month" : "day";
       this._unsubscribe();
       this._data = null;
       this._page = null;
       this._month = null;
       this._selected = null;
-      this._wanted = AGENDA_DAYS;
+      // The day of the day view; null is today, whatever day that becomes.
+      this._day = null;
       this._far = false;
       this._menu = false;
       if (this._hass) this._subscribe();
@@ -333,7 +338,7 @@ const define = (shared) => {
       this._error = null;
       this._date = this._today;
       this._month ||= this._date.slice(0, 7);
-      this._days = daysNeeded(this._date, this._view === "month" ? this._month : null, this._far);
+      this._days = this._needed();
       this._refresh();
       const request = this._request;
       this._subscription = this._hass.connection.subscribeMessage(
@@ -352,13 +357,35 @@ const define = (shared) => {
       });
     }
 
-    // With few things scheduled, the agenda looks further ahead. True if it asked again.
+    get _shown() {
+      const today = this._today;
+      return this._day > today ? this._day : today;
+    }
+
+    _needed() {
+      const month = this._view === "month" ? this._month : null;
+      return daysNeeded(this._today, month, this._shown, this._far);
+    }
+
+    // With nothing on the day shown or after it, look further ahead. True if it asked again.
     _widen() {
-      if (this._far || this._view === "month" || !this._data) return false;
-      if (byDay(this._data.occurrences, this._hass.config.time_zone, this._today).size >= this._wanted) return false;
+      if (this._far || this._view !== "day" || !this._data) return false;
+      const days = byDay(this._data.occurrences, this._hass.config.time_zone, this._today);
+      if ([...days.keys()].some((date) => date >= this._shown)) return false;
       this._far = true;
       this._subscribe();
       return true;
+    }
+
+    // Draws, asking first for the days that are missing.
+    _show() {
+      if (this._needed() > this._days) this._subscribe();
+      else if (!this._widen()) this._render();
+    }
+
+    _goTo(date) {
+      this._day = date > this._today ? date : null;
+      this._show();
     }
 
     // ----- Pieces -----
@@ -419,19 +446,25 @@ const define = (shared) => {
       return this._canAdd ? `<button class="panel-save" data-act="new">${escapeHtml(textsFor(this._hass).add)}</button>` : "";
     }
 
-    _agendaHtml() {
+    _dayHtml() {
       const t = textsFor(this._hass);
       const today = this._today;
+      const shown = this._shown;
+      const language = this._hass.locale?.language || "en";
       const days = byDay(this._data.occurrences, this._hass.config.time_zone, today);
-      const { dates, more } = agendaDates(days, this._wanted, this._far);
-      const list = dates
-        .map(
-          (date) =>
-            `<h4>${escapeHtml(this._dayTitle(date))}</h4>${days.get(date).map((o) => this._occurrenceHtml(o, date)).join("")}`,
-        )
-        .join("");
-      const further = more ? `<button class="link" data-act="show-more">${escapeHtml(t.showMore)}</button>` : "";
-      return `${list || `<div class="hint">${escapeHtml(t.nothing)}</div>`}${further}${this._addButton()}`;
+      const found = days.get(shown) || [];
+      const next = found.length ? null : [...days.keys()].find((date) => date > shown);
+      const step = (by, label, arrow, disabled) =>
+        `<button data-act="step" data-value="${by}" aria-label="${escapeHtml(label)}" ${disabled ? "disabled" : ""}>${arrow}</button>`;
+      const name = escapeHtml(this._dayTitle(shown));
+      const title =
+        shown === today ? `<b>${name}</b>` : `<button class="date" data-act="today" title="${escapeHtml(t.backToday)}">${name}</button>`;
+      const list = found.map((o) => this._occurrenceHtml(o, shown)).join("");
+      const further = next
+        ? `<button class="link" data-act="goto" data-value="${next}">${escapeHtml(t.next)}: ${escapeHtml(dateText(next, language, { weekday: "long", day: "numeric", month: "long" }))} ›</button>`
+        : "";
+      return `<div class="nav">${step(-1, t.dayBefore, "‹", shown <= today)}${title}${step(1, t.dayAfter, "›", shown >= addDays(today, FAR_DAYS - 1))}</div>
+        ${list || `<div class="hint">${escapeHtml(t.nothing)}</div>`}${further}${this._addButton()}`;
     }
 
     _monthHtml() {
@@ -601,11 +634,19 @@ const define = (shared) => {
               .map((state) => `<button data-act="cond-state" data-value="${state}" aria-pressed="${page.only_if.state === state}">${escapeHtml(base.condition.is[state])}</button>`)
               .join("")}</div></div>`
         : `<button class="link" data-act="cond-open">${escapeHtml(base.condition.add)}</button>`;
+      // Weekly schedules are the administrator's: a new entry may go there instead.
+      const repeat =
+        page.event_id || !this._data.user.admin
+          ? ""
+          : `<div class="label">${escapeHtml(t.repeat)}</div><div class="choice">${[["once", t.once, !page.weekly], ["weekly", t.weekly, page.weekly]]
+              .map(([value, label, on]) => `<button data-act="repeat" data-value="${value}" aria-pressed="${Boolean(on)}">${escapeHtml(capital(label))}</button>`)
+              .join("")}</div>`;
       return `${this._backButton()}<h2>${escapeHtml(page.event_id ? t.editTitle : t.newTitle)}</h2>
         <div class="label">${escapeHtml(t.what)}</div>
         ${searchable ? `<input id="choice-search" class="field" type="search" value="${escapeHtml(page.search)}" placeholder="${escapeHtml(t.search)}" aria-label="${escapeHtml(t.search)}">` : ""}
         <div class="list choices">${this._choiceList()}</div>
-        <div class="label">${escapeHtml(t.when)}</div>
+        ${repeat}
+        ${page.weekly ? `<div class="hint">${escapeHtml(t.repeatHint)}</div>` : `<div class="label">${escapeHtml(t.when)}</div>
         <div class="choice when">${dates}<button data-act="other-date" aria-pressed="${!isQuick}">${escapeHtml(t.date)}</button></div>
         ${isQuick ? "" : `<input id="date" class="field" type="date" min="${today}" value="${page.date}" aria-label="${escapeHtml(t.when)}">`}
         <label class="bar"><span class="label">${escapeHtml(t.start)}</span><input id="start" type="time" value="${clock(page.start)}"></label>
@@ -623,7 +664,7 @@ const define = (shared) => {
         ${condition}
         ${this._errorHtml()}
         ${page.entity ? "" : `<div class="hint">${escapeHtml(t.choose)}</div>`}
-        <button class="panel-save" data-act="save" ${page.entity && !page.busy ? "" : "disabled"}>${escapeHtml(t.save)}</button>`;
+        <button class="panel-save" data-act="save" ${page.entity && !page.busy ? "" : "disabled"}>${escapeHtml(t.save)}</button>`}`;
     }
 
     _eventOf(page) {
@@ -733,15 +774,14 @@ const define = (shared) => {
         this._child = null;
         this._page = null;
       } else if (act === "day") this._selected = value;
-      else if (act === "show-more") {
-        this._wanted += AGENDA_DAYS;
-        if (this._widen()) return;
-      }
+      else if (act === "step") return this._goTo(addDays(this._shown, Number(value)));
+      else if (act === "today") return this._goTo(this._today);
+      else if (act === "goto") return this._goTo(value);
       else if (act === "month") {
         this._month = shiftMonth(this._month, Number(value));
-        if (daysNeeded(this._today, this._month) > this._days) return this._subscribe();
+        return this._show();
       } else if (act === "show") this._page = { type: "show", id: value };
-      else if (act === "new") this._page = this._newForm(this._view === "month" ? this._selected : null);
+      else if (act === "new") this._page = this._newForm(this._view === "month" ? this._selected : this._shown);
       else if (act === "skip" || act === "unskip") {
         const { entity_id: entity, key } = this._find(page.id);
         return this._call({ type: "daybands/skip", entity_id: entity, key, skipped: act === "skip" }, page);
@@ -750,7 +790,11 @@ const define = (shared) => {
         if (!window.confirm(textsFor(this._hass).confirmRemove)) return;
         return this._call({ type: "daybands/event_delete", event_id: this._find(page.id).event_id });
       } else if (act === "program") return this._showProgram(this._find(page.id).entity_id);
-      else if (act === "entity") {
+      else if (act === "repeat") {
+        page.weekly = value === "weekly";
+        if (page.weekly && page.entity) return this._showProgram(page.entity);
+      } else if (act === "entity") {
+        if (page.weekly) return this._showProgram(value);
         page.entity = value;
         if (page.only_if?.entity_id === value) page.only_if = null;
         this._fit(page);
@@ -769,7 +813,8 @@ const define = (shared) => {
       else if (act === "save") {
         const message = { type: "daybands/event_save", event: this._eventOf(page) };
         if (page.event_id) message.event_id = page.event_id;
-        return this._call(message);
+        // The day view follows the event to its day.
+        return this._call(message).then(() => !this._page && this._view === "day" && this._goTo(page.date));
       } else if (act === "allow") {
         if (value in page.allowed) delete page.allowed[value];
         else page.allowed[value] = RUN_DOMAINS.includes(value.split(".")[0]) ? 0 : 60;
@@ -815,8 +860,7 @@ const define = (shared) => {
           if (!button || button.getRootNode() !== this.shadowRoot) return;
           if (button.dataset.act) return this._act(button);
           this._view = button.dataset.view;
-          if (this._view === "month" && daysNeeded(this._today, this._month) > this._days) this._subscribe();
-          else if (!this._widen()) this._render();
+          this._show();
         });
         this.shadowRoot.addEventListener("input", (event) => this._input(event));
       }
@@ -835,17 +879,17 @@ const define = (shared) => {
         const label = escapeHtml(t.more);
         const dots = admin ? `<button class="dots" data-act="menu" aria-label="${label}" title="${label}" aria-expanded="${this._menu}">⋯</button>` : "";
         const sheet = admin && this._menu ? `<div class="sheet"><button data-act="permissions">${escapeHtml(t.permissions)}</button></div>` : "";
-        const views = `<div class="switch">${["agenda", "month"]
+        const views = `<div class="switch">${["day", "month"]
           .map((view) => `<button data-view="${view}" aria-pressed="${view === this._view}">${escapeHtml(t[view])}</button>`)
           .join("")}</div>`;
-        const content = this._view === "month" ? this._monthHtml() : this._agendaHtml();
+        const content = this._view === "month" ? this._monthHtml() : this._dayHtml();
         body = `${title || dots ? `<header>${title ? `<h1>${escapeHtml(title)}</h1>` : ""}${dots}</header>` : ""}${sheet}${views}${content}`;
       }
       this.shadowRoot.innerHTML = `<style>${STYLE}${EXTRA}</style><ha-card>${body}</ha-card>`;
     }
   }
 
-  DayBandsCalendarCard.logic = { monthCells, shiftMonth, daysNeeded, agendaDates, byDay, whenText, actionsFor, TEXTS };
+  DayBandsCalendarCard.logic = { monthCells, shiftMonth, daysNeeded, byDay, whenText, actionsFor, TEXTS };
   customElements.define("daybands-calendar-card", DayBandsCalendarCard);
 
   window.customCards = window.customCards || [];

@@ -278,6 +278,7 @@ const define = (shared) => {
     .list .target[aria-pressed="true"] { outline: 1px solid var(--primary-color); }
     .page { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 560px; margin: 0 auto; }
     .page.big { max-width: 960px; }
+    .weekly { --ha-card-border-width: 0px; --ha-card-box-shadow: none; }
     .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .top h2 { margin: 0; }
     .wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 24px; align-items: start; }
@@ -376,7 +377,8 @@ const define = (shared) => {
     }
 
     _refresh() {
-      if (this.shadowRoot?.activeElement?.tagName === "INPUT" || this._page?.type === "program") return;
+      // The weekly card looks after itself, also when it is beside the form.
+      if (this.shadowRoot?.activeElement?.tagName === "INPUT" || this._page?.type === "program" || this._inline) return;
       this._render();
     }
 
@@ -446,6 +448,19 @@ const define = (shared) => {
     _goTo(date) {
       this._day = date > this._today ? date : null;
       this._show();
+    }
+
+    // With room, the weekly schedule of the object stays beside the choice of it.
+    get _inline() {
+      const page = this._page;
+      return Boolean(this._wide && page?.type === "form" && page.weekly && page.entity);
+    }
+
+    _weeklyCard(entity) {
+      const card = document.createElement("daybands-card");
+      card.setConfig({ entities: [this._entry(entity) || entity], open: entity, show_view_switch: false });
+      card.hass = this._hass;
+      return card;
     }
 
     // ----- Pieces -----
@@ -783,7 +798,7 @@ const define = (shared) => {
     _whenHtml(page) {
       const t = textsFor(this._hass);
       const base = textsOf(this._hass);
-      if (page.weekly) return `<div class="hint">${escapeHtml(t.repeatHint)}</div>`;
+      if (page.weekly) return this._inline ? `<div class="weekly"></div>` : `<div class="hint">${escapeHtml(t.repeatHint)}</div>`;
       const today = this._today;
       const language = this._hass.locale?.language || "en";
       const tomorrow = addDays(today, 1);
@@ -891,12 +906,9 @@ const define = (shared) => {
 
     _showProgram(entity) {
       this._page = { type: "program" };
-      this.shadowRoot.innerHTML = `<style>${STYLE}${EXTRA}</style>${this._backButton()}<div></div>`;
-      const card = document.createElement("daybands-card");
-      card.setConfig({ entities: [this._entry(entity) || entity], open: entity, show_view_switch: false });
-      card.hass = this._hass;
-      this._child = card;
-      this.shadowRoot.lastElementChild.append(card);
+      this.shadowRoot.innerHTML = `<style>${STYLE}${EXTRA}</style><div class="page">${this._backButton()}<div></div></div>`;
+      this._child = this._weeklyCard(entity);
+      this.shadowRoot.lastElementChild.lastElementChild.append(this._child);
     }
 
     // ----- Actions -----
@@ -949,9 +961,9 @@ const define = (shared) => {
       } else if (act === "program") return this._showProgram(this._find(page.id).entity_id);
       else if (act === "repeat") {
         page.weekly = value === "weekly";
-        if (page.weekly && page.entity) return this._showProgram(page.entity);
+        if (page.weekly && page.entity && !this._wide) return this._showProgram(page.entity);
       } else if (act === "entity") {
-        if (page.weekly) return this._showProgram(value);
+        if (page.weekly && !this._wide) return this._showProgram(value);
         page.entity = value;
         if (page.only_if?.entity_id === value) page.only_if = null;
         this._fit(page);
@@ -1060,6 +1072,13 @@ const define = (shared) => {
         body = `${title || dots ? `<header>${title ? `<h1>${escapeHtml(title)}</h1>` : ""}${dots}</header>` : ""}${sheet}${views}${content}`;
       }
       this.shadowRoot.innerHTML = `<style>${STYLE}${EXTRA}</style><ha-card class="${this._config.compact ? "compact" : ""}">${body}</ha-card>`;
+      const slot = this.shadowRoot.querySelector(".weekly");
+      if (!slot) this._child = null;
+      else {
+        if (this._childEntity !== page.entity || !this._child) this._child = this._weeklyCard(page.entity);
+        this._childEntity = page.entity;
+        slot.append(this._child);
+      }
     }
   }
 

@@ -703,6 +703,11 @@ const STYLE = `
   .hint, .times, .scale, .letter { color: var(--db-muted); }
   .hint { font-size: 13px; }
   .object { padding: 14px; border-radius: 16px; background: var(--db-surface); }
+  .object.chosen { box-shadow: inset 0 0 0 2px var(--primary-color); }
+  ha-card.wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; }
+  .wide > div { display: flex; flex-direction: column; gap: 10px; }
+  .wide > div:first-child { padding-right: 16px; }
+  .wide > div:last-child { padding-left: 16px; border-left: 1px solid var(--divider-color); }
   .object.dim .icon, .object.dim .track { opacity: .6; }
   .object.dim .name { color: var(--db-muted); }
   .head { display: flex; align-items: center; gap: 12px; }
@@ -793,6 +798,9 @@ const STYLE = `
   .panel-save { min-height: 52px; border-radius: 14px; background: var(--primary-color); color: var(--text-primary-color); font-weight: 700; }
 `;
 
+// From this width on, the list of objects and the schedule of one stay side by side.
+const WIDE = 640;
+
 class DayBandsCard extends HTMLElement {
   static getConfigElement() {
     return document.createElement("daybands-card-editor");
@@ -834,13 +842,34 @@ class DayBandsCard extends HTMLElement {
     return 1 + (this._entries?.length || 1) * (this._view === "week" ? 4 : 2);
   }
 
+  // In a sections view it takes the whole section: give the section more
+  // columns and the card has the room to go side by side.
+  getGridOptions() {
+    return { columns: "full", min_columns: 6 };
+  }
+
+  // Opened on one object by the calendar, it is that object's schedule and nothing else.
+  _measure(width) {
+    // Hidden elements have no width: the last layout stays.
+    const wide = !this._config?.open && (width ? width >= WIDE : Boolean(this._wide));
+    if (wide === Boolean(this._wide)) return;
+    this._wide = wide;
+    // What was shown beside the list only because there was room goes away with it.
+    if (!wide && this._draft?.auto && !this._draft.dirty && !this._panel) this._draft = null;
+    this._menu = false;
+    if (this._hass && this.shadowRoot) this._render();
+  }
+
   connectedCallback() {
     this._timer = setInterval(() => this._tick(), 60000);
+    this._resizes ||= new ResizeObserver(([entry]) => this._measure(entry.contentRect.width));
+    this._resizes.observe(this);
     if (this._hass && !this._subscription) this._subscribe();
   }
 
   disconnectedCallback() {
     clearInterval(this._timer);
+    this._resizes?.disconnect();
     this._unsubscribe();
   }
 
@@ -952,8 +981,9 @@ class DayBandsCard extends HTMLElement {
     }
     const note = object.missing ? t.missing : statusText(program, this._hass.config.time_zone, t, new Date(), this._stateName);
     const suspended = !program.enabled && items.length;
-    return `<div class="object${empty || !program.enabled ? " dim" : ""}" style="--object:${object.color}"
-      data-open="${escapeHtml(entry.entity)}" role="button" tabindex="0">
+    const chosen = this._wide && this._draft?.entry.entity === entry.entity;
+    return `<div class="object${empty || !program.enabled ? " dim" : ""}${chosen ? " chosen" : ""}" style="--object:${object.color}"
+      ${chosen ? 'aria-current="true"' : ""} data-open="${escapeHtml(entry.entity)}" role="button" tabindex="0">
       <span class="head">
         <span class="icon"><ha-icon icon="${escapeHtml(object.icon)}"></ha-icon></span>
         <span class="title"><span class="name">${escapeHtml(object.name)}</span>${
@@ -995,12 +1025,27 @@ class DayBandsCard extends HTMLElement {
     if (draft.open >= draft.items.length) draft.open = null;
   }
 
-  _open(entity) {
+  _draftOf(entity) {
     const entry = this._entries.find((e) => e.entity === entity);
     const program = this._data?.programs[entity];
-    if (!entry || !program) return;
-    this._draft = { entry, open: null, showModes: false, saving: false, saved: false };
-    this._load(this._draft, program);
+    if (!entry || !program) return null;
+    const draft = { entry, open: null, showModes: false, saving: false, saved: false };
+    this._load(draft, program);
+    return draft;
+  }
+
+  _open(entity) {
+    // Side by side the list stays there while an object or a panel is open.
+    if (this._panel?.apply?.running) return;
+    const current = this._draft;
+    if (current?.entry.entity === entity) current.auto = false;
+    else {
+      const draft = this._draftOf(entity);
+      if (!draft) return;
+      if (current?.dirty && !window.confirm(textsOf(this._hass).edit.discard)) return;
+      this._draft = draft;
+    }
+    this._panel = null;
     this._menu = false;
     this._render();
   }
@@ -1130,11 +1175,11 @@ class DayBandsCard extends HTMLElement {
     const admin = this._canEdit;
     const off = draft.saving ? "disabled" : "";
     const note = object.missing ? t.missing : statusText(object.program, this._hass.config.time_zone, t, new Date(), this._stateName);
-    const dots = admin ? this._dots() : "";
+    const dots = admin ? this._dots("object") : "";
     const copyable = this._targets(entry.entity).length && draft.items.length;
     const action = (act, label, disabled = false) =>
       `<button data-act="${act}" ${disabled || draft.saving ? "disabled" : ""}>${escapeHtml(label)}</button>`;
-    const sheet = this._menu
+    const sheet = this._menu === "object"
       ? `<div class="sheet">${
           run
             ? ""
@@ -1165,7 +1210,7 @@ class DayBandsCard extends HTMLElement {
           )
           .join("");
     // Opened on one object by the calendar: the way back is its own.
-    const back = this._config.open ? "<span></span>" : `<button class="back" data-act="back">‹ ${escapeHtml(e.back)}</button>`;
+    const back = this._config.open || this._wide ? "<span></span>" : `<button class="back" data-act="back">‹ ${escapeHtml(e.back)}</button>`;
     return `<div class="bar">${back}${dots}</div>
       ${sheet}${head}
       ${note ? `<div class="note">${escapeHtml(note)}</div>` : ""}
@@ -1179,9 +1224,9 @@ class DayBandsCard extends HTMLElement {
         <button class="save" data-act="save" ${off}>${escapeHtml(e.save)}</button></div>`;
   }
 
-  _dots() {
+  _dots(scope) {
     const label = escapeHtml(textsOf(this._hass).edit.menu);
-    return `<button class="dots" data-act="menu" aria-label="${label}" title="${label}" aria-expanded="${this._menu}">⋯</button>`;
+    return `<button class="dots" data-act="menu" data-value="${scope}" aria-label="${label}" title="${label}" aria-expanded="${this._menu === scope}">⋯</button>`;
   }
 
   // The objects of the card that can receive the items of another one.
@@ -1522,11 +1567,15 @@ class DayBandsCard extends HTMLElement {
   _act(button) {
     const { act, value } = button.dataset;
     if (act === "menu") {
-      this._menu = !this._menu;
+      this._menu = this._menu === value ? false : value;
       this._render();
       return;
     }
-    if (this._panel) return this._panelAct(act, value);
+    // Side by side, the card's own menu works also with a panel open.
+    const ofCard = act.endsWith("-card");
+    if (ofCard && this._panel?.apply?.running) return;
+    if (this._draft) this._draft.auto = false;
+    if (this._panel && !ofCard) return this._panelAct(act, value);
     if (act !== "always-off") this._menu = false;
     if (act === "copy-open") {
       this._panel = { type: "copy", selected: [], sequence: false, running: false, results: null };
@@ -1624,12 +1673,16 @@ class DayBandsCard extends HTMLElement {
     if (!this._entries.length) body = `<div class="hint">${escapeHtml(t.empty)} ${escapeHtml(t.howToChoose)}</div>`;
     else if (this._error) body = `<div class="note">${escapeHtml(t[this._error])}</div>`;
     else if (!this._data) body = `<div class="hint">${escapeHtml(t.loading)}</div>`;
-    else if (this._panel || this._draft) {
-      const panels = { copy: () => this._copyHtml(), programs: () => this._programsHtml(), condition: () => this._conditionHtml() };
-      const panel = this._panel ? panels[this._panel.type]() : this._detailHtml();
-      this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>${panel}</ha-card>`;
+    else if (!this._wide && (this._panel || this._draft)) {
+      this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>${this._sideHtml()}</ha-card>`;
       return;
     } else {
+      // With room for two, the second is never left empty.
+      if (this._wide && !this._draft) {
+        const first = this._entries.find((e) => !(this._hideIdle && this._isIdle(e)) && this._data.programs[e.entity]);
+        this._draft = this._draftOf((first || this._entries[0]).entity);
+        if (this._draft) this._draft.auto = true;
+      }
       const picker =
         this._view === "day"
           ? `<div class="days">${t.letters
@@ -1650,16 +1703,25 @@ class DayBandsCard extends HTMLElement {
           .join("")}</div>`
       : "";
     const eye = this._eye();
-    const dots = this._data && this._canEdit ? this._dots() : "";
+    const dots = this._data && this._canEdit ? this._dots("card") : "";
     const sheet =
-      dots && this._menu
+      dots && this._menu === "card"
         ? `<div class="sheet"><button data-act="programs-load-card">${escapeHtml(t.programs.loadOne)}</button>
             <button data-act="programs-save-card">${escapeHtml(t.programs.saveAs)}</button>
             <div class="hint">${escapeHtml(t.howToChoose)}</div></div>`
         : "";
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>
-      ${title || eye || dots ? `<header>${title ? `<h1>${escapeHtml(title)}</h1>` : ""}${eye}${dots}</header>` : ""}
-      ${sheet}${views}${body}</ha-card>`;
+    const list = `${title || eye || dots ? `<header>${title ? `<h1>${escapeHtml(title)}</h1>` : ""}${eye}${dots}</header>` : ""}
+      ${sheet}${views}${body}`;
+    const two = this._wide && this._data && !this._error && this._draft;
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style>${
+      two ? `<ha-card class="wide"><div>${list}</div><div>${this._sideHtml()}</div></ha-card>` : `<ha-card>${list}</ha-card>`
+    }`;
+  }
+
+  // The open object, or what was asked from it.
+  _sideHtml() {
+    const panels = { copy: () => this._copyHtml(), programs: () => this._programsHtml(), condition: () => this._conditionHtml() };
+    return this._panel ? panels[this._panel.type]() : this._detailHtml();
   }
 
   _click(event) {

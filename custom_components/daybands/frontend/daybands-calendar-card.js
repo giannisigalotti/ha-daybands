@@ -335,9 +335,10 @@ const define = (shared) => {
       return 8;
     }
 
-    // In a sections view it can be stretched as wide as the section.
+    // In a sections view it takes the whole section: give the section more
+    // columns and the card has the room to go side by side.
     getGridOptions() {
-      return { columns: 12, min_columns: 6 };
+      return { columns: "full", min_columns: 6 };
     }
 
     _measure(width) {

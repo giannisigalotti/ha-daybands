@@ -67,3 +67,10 @@ settimanali sia negli eventi di una volta (che ora possono anche iniziare con il
 - "Fino al tramonto": quello dello stesso giorno; se all'inizio è già passato, la fascia quel giorno non parte.
 - Il limite di durata degli utenti normali si controlla sui minuti effettivi di quel giorno.
 - Nella copia in sequenza una fascia che finisce con il sole non viene spostata: non ha una durata.
+
+## Schermi grandi (13/12/2026)
+- Da 640 px di larghezza della card (non dello schermo): calendario con mese e giorno affiancati, card settimanale
+  con elenco e programma. Il calendario si può forzare con `layout`.
+- Nelle viste a sezioni le card chiedono tutta la sezione (`columns: full`): basta allargare la sezione.
+- Nel modulo largo "Ogni settimana" apre il programma nella colonna destra.
+

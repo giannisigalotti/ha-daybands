@@ -35,6 +35,7 @@ const TEXTS = {
     editTitle: "Change the event",
     what: "What",
     several: "You can choose more than one.",
+    types: { all: "All", light: "Lights", switch: "Switches", fan: "Fans", valve: "Valves", input_boolean: "Helpers", script: "Scripts", scene: "Scenes" },
     when: "When",
     date: "Date…",
     start: "Start",
@@ -70,6 +71,7 @@ const TEXTS = {
       too_far: "Too far ahead: one year at most.",
       too_many: "There are too many events already.",
       not_allowed: "You may not add events on this object.",
+      only_on: "Where there is a longest duration you cannot only switch on.",
       too_long: "Longer than allowed, also counting the events attached to it.",
       unauthorized: "Only who made it, or an administrator, may do this.",
       not_found: "It is not there any more.",
@@ -117,6 +119,7 @@ const TEXTS = {
     editTitle: "Modifica l'evento",
     what: "Cosa",
     several: "Puoi sceglierne più di uno.",
+    types: { all: "Tutti", light: "Luci", switch: "Interruttori", fan: "Ventole", valve: "Valvole", input_boolean: "Virtuali", script: "Script", scene: "Scene" },
     when: "Quando",
     date: "Data…",
     start: "Inizio",
@@ -152,6 +155,7 @@ const TEXTS = {
       too_far: "Troppo avanti: al massimo un anno.",
       too_many: "Ci sono già troppi eventi.",
       not_allowed: "Su questo oggetto non puoi aggiungere eventi.",
+      only_on: "Dove c'è una durata massima non puoi solo accendere.",
       too_long: "Più lungo del consentito, contando anche gli eventi attaccati.",
       unauthorized: "Lo può fare solo chi l'ha creato, o un amministratore.",
       not_found: "Non c'è più.",
@@ -237,9 +241,10 @@ const define = (shared) => {
     return new Map([...days].sort(([a], [b]) => a.localeCompare(b)));
   };
 
-  const whenText = (occurrence, timeZone, t, date) => {
+  const whenText = (occurrence, timeZone, t, date, does) => {
     const start = nowIn(timeZone, new Date(occurrence.start));
     const minutes = Math.round((Date.parse(occurrence.end) - Date.parse(occurrence.start)) / 60000);
+    if (occurrence.action) return `${does?.[occurrence.action] || occurrence.action} ${clock(start.minutes)}`;
     if (!minutes) return `${t.runs} ${clock(start.minutes)}`;
     if (date && start.date < date) return `${t.sinceYesterday}, ${t.until} ${clock(nowIn(timeZone, new Date(occurrence.end)).minutes)}`;
     return `${clock(start.minutes)} ${t.for} ${length(minutes)}`;
@@ -271,6 +276,9 @@ const define = (shared) => {
   };
 
   const EXTRA = `
+    .types { display: flex; flex-wrap: wrap; gap: 6px; }
+    .types button { min-height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; border: 1px solid var(--divider-color); }
+    .types button[aria-pressed="true"] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color); }
     .icons { display: flex; flex: none; }
     .icons .icon { background: color-mix(in srgb, var(--object) 22%, var(--card-background-color)); }
     .icons .icon + .icon { margin-left: -14px; }
@@ -521,7 +529,7 @@ const define = (shared) => {
       const t = textsFor(this._hass);
       const base = textsOf(this._hass);
       const members = this._together(occurrence);
-      const parts = [whenText(occurrence, this._hass.config.time_zone, t, date)];
+      const parts = [whenText(occurrence, this._hass.config.time_zone, t, date, textsOf(this._hass).action.switches)];
       if (occurrence.only_if) parts.push(conditionText(occurrence, base, this._stateName));
       if (occurrence.event?.note) parts.push(occurrence.event.note);
       else if (occurrence.event) parts.push(occurrence.event.user_name);
@@ -697,7 +705,7 @@ const define = (shared) => {
       const soon = Math.min(Math.ceil((now.minutes + 1) / 15) * 15, DAY - 1);
       const choices = this._choices("");
       const entities = choices.length === 1 ? [choices[0]] : [];
-      const page = { type: "form", event_id: null, entities, date: date || now.date, other: false, mode: "time", start: soon, offset: 0, until: null, showSun: false, duration: 60, note: "", only_if: null, search: "" };
+      const page = { type: "form", event_id: null, entities, date: date || now.date, other: false, mode: "time", start: soon, offset: 0, action: "both", until: null, showSun: false, duration: 60, note: "", only_if: null, search: "" };
       this._fit(page);
       return page;
     }
@@ -714,6 +722,7 @@ const define = (shared) => {
         mode: event.mode,
         start: start.minutes,
         offset: event.mode === "time" ? 0 : event.start,
+        action: event.action || "both",
         until: event.until ? { ...event.until } : null,
         showSun: false,
         duration: event.duration || 60,
@@ -731,6 +740,8 @@ const define = (shared) => {
 
     _fit(page) {
       page.duration = Math.min(page.duration, this._longest(page.entities));
+      // Who has a longest duration cannot leave something on with no end.
+      if (page.action === "on" && this._longest(page.entities) < DAY) page.action = "both";
     }
 
     // Objects that are run have no duration: they do not go with the others.
@@ -747,9 +758,11 @@ const define = (shared) => {
       const base = textsOf(this._hass);
       const page = this._page.form || this._page;
       let found = this._choices(page.search);
+      if (page.domain) found = found.filter((id) => id.startsWith(`${page.domain}.`));
+      // Those already chosen stay on top, of whatever type.
       found = [...page.entities, ...found.filter((id) => !page.entities.includes(id))];
       // With many objects only the first ones, until one searches.
-      const limit = Math.max(page.search ? LISTED : this._wide ? 6 : 4, page.entities.length);
+      const limit = Math.max(page.search || page.domain ? LISTED : this._wide ? 6 : 4, page.entities.length);
       return (
         found
           .slice(0, limit)
@@ -826,6 +839,17 @@ const define = (shared) => {
       return `<div class="top">${this._backButton()}${title}</div><div class="wide"><div>${what}</div><div>${right}</div></div>`;
     }
 
+    // One button for each type there is, when there is more than one.
+    _typesHtml(page) {
+      const { types } = textsFor(this._hass);
+      const choices = this._choices("");
+      const domains = Object.keys(types).filter((domain) => choices.some((id) => id.startsWith(`${domain}.`)));
+      if (domains.length < 2) return "";
+      return `<div class="types">${["", ...domains]
+        .map((domain) => `<button data-act="domain" data-value="${domain}" aria-pressed="${(page.domain || "") === domain}">${escapeHtml(types[domain || "all"])}</button>`)
+        .join("")}</div>`;
+    }
+
     _whatHtml(page) {
       const t = textsFor(this._hass);
       const searchable = this._choices("").length > 4;
@@ -839,6 +863,7 @@ const define = (shared) => {
       return `<div class="label">${escapeHtml(t.what)}</div>
         ${page.weekly || page.event_id ? "" : `<div class="hint">${escapeHtml(t.several)}</div>`}
         ${searchable ? `<input id="choice-search" class="field" type="search" value="${escapeHtml(page.search)}" placeholder="${escapeHtml(t.search)}" aria-label="${escapeHtml(t.search)}">` : ""}
+        ${this._typesHtml(page)}
         <div class="list choices">${this._choiceList()}</div>
         ${repeat}`;
     }
@@ -867,11 +892,18 @@ const define = (shared) => {
               .map((state) => `<button data-act="cond-state" data-value="${state}" aria-pressed="${page.only_if.state === state}">${escapeHtml(base.condition.is[state])}</button>`)
               .join("")}</div></div>`
         : `<button class="link" data-act="cond-open">${escapeHtml(base.condition.add)}</button>`;
-      return `<div class="label">${escapeHtml(t.when)}</div>
+      const actions = ["both", "on", "off"].filter((value) => value !== "on" || longest >= DAY);
+      const valve = page.entities.some((id) => id.startsWith("valve."));
+      const does = run
+        ? ""
+        : `<div class="label">${escapeHtml(base.action.title)}</div>${this._choiceHtml("action", actions.map((value) => [value, base.action[value]]), page.action)}${
+            page.action === "both" ? "" : `<div class="hint">${escapeHtml(base.action[`${page.action}Hint`])}</div>`
+          }${page.action === "on" && valve ? `<div class="hint">${escapeHtml(base.action.valveHint)}</div>` : ""}`;
+      return `${does}<div class="label">${escapeHtml(t.when)}</div>
         <div class="choice when">${dates}<button data-act="other-date" aria-pressed="${!isQuick}">${escapeHtml(t.date)}</button></div>
         ${isQuick ? "" : `<input id="date" class="field" type="date" min="${today}" value="${page.date}" aria-label="${escapeHtml(t.when)}">`}
         ${this._startHtml()}
-        ${run ? "" : this._endHtml(longest)}
+        ${run || page.action !== "both" ? "" : this._endHtml(longest)}
         ${this._sunny ? "" : `<button class="link" data-act="sun">${escapeHtml(base.edit.sunModes)}</button>`}
         <label class="bar"><span class="label">${escapeHtml(t.note)}</span>
           <input id="note" class="text" type="text" maxlength="60" placeholder="${escapeHtml(t.optional)}" value="${escapeHtml(page.note)}"></label>
@@ -887,7 +919,8 @@ const define = (shared) => {
       const what = page.entities.length > 1 ? { entities: page.entities } : { entity_id: first };
       const event = { ...what, date: page.date, mode: page.mode, start, note: page.note.trim() };
       if (!RUN_DOMAINS.includes(first.split(".")[0])) {
-        if (page.until) event.until = page.until;
+        if (page.action !== "both") event.action = page.action;
+        else if (page.until) event.until = page.until;
         else event.duration = page.duration;
       }
       if (page.only_if) event.only_if = page.only_if;
@@ -1024,6 +1057,8 @@ const define = (shared) => {
       } else if (act === "other-date") page.other = true;
       else if (act === "sun") page.showSun = true;
       else if (act === "start-mode") page.mode = value;
+      else if (act === "domain") page.domain = value;
+      else if (act === "action") page.action = value;
       else if (act === "start-offset") page.offset = Math.max(-720, Math.min(720, page.offset + 5 * Number(value)));
       else if (act === "end") page.until = value === "duration" ? null : { mode: value, offset: page.until?.offset || 0 };
       else if (act === "end-offset") page.until.offset = Math.max(-720, Math.min(720, page.until.offset + 5 * Number(value)));

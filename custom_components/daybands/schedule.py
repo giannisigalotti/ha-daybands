@@ -31,6 +31,11 @@ def _check_item(item: dict[str, Any]) -> dict[str, Any]:
     if item["kind"] == "run":
         item["duration"] = 0
         item.pop("until", None)
+        item.pop("action", None)
+    elif "action" in item:
+        # Only switched on, or only off: one moment, with no end.
+        item["duration"] = 0
+        item.pop("until", None)
     elif "until" in item:
         # It ends with the sun: there is no duration to keep.
         item["duration"] = 0
@@ -53,6 +58,10 @@ CONDITION_SCHEMA = vol.Schema(
         vol.Required("state"): vol.In(("on", "off")),
     }
 )
+
+
+# A band switches on and off again, unless it says to do only one of the two.
+ACTION_SCHEMA = vol.In(("on", "off"))
 
 
 # A band may end with the sun instead of lasting a given time.
@@ -84,6 +93,7 @@ EVENT_SCHEMA = vol.All(
                 int, vol.Range(min=0, max=1440)
             ),
             vol.Optional("until"): UNTIL_SCHEMA,
+            vol.Optional("action"): ACTION_SCHEMA,
             vol.Optional("only_if"): CONDITION_SCHEMA,
             vol.Optional("note", default=""): vol.All(str, vol.Length(max=60)),
         }
@@ -101,6 +111,7 @@ ITEM_SCHEMA = vol.All(
             ),
             vol.Required("days"): vol.All([bool], vol.Length(min=7, max=7)),
             vol.Optional("until"): UNTIL_SCHEMA,
+            vol.Optional("action"): ACTION_SCHEMA,
             # The item applies only if, when it starts, this is true.
             vol.Optional("only_if"): CONDITION_SCHEMA,
         }
@@ -161,6 +172,8 @@ class Occurrence:
     only_if: dict[str, str] | None = None
     # Of a one-off event.
     event_id: str | None = None
+    # "on" or "off" for what only switches, and so ends when it starts.
+    action: str | None = None
 
 
 def _start_of(hass: HomeAssistant, item: dict[str, Any], day: date) -> datetime | None:
@@ -230,12 +243,14 @@ def _occurrence(
     key = f"{item['mode']}:{item['start']}:{item['duration']}"
     if until := item.get("until"):
         key += f":until={until['mode']}{until['offset']}"
+    if action := item.get("action"):
+        key += f":{action}"
     if event_id:
         key = f"once:{event_id}:{key}"
     # A different condition makes a different item: it is checked anew.
     if only_if := item.get("only_if"):
         key += f":{only_if['entity_id']}={only_if['state']}"
-    return Occurrence(f"{key}@{day}", start, end, only_if, event_id)
+    return Occurrence(f"{key}@{day}", start, end, only_if, event_id, action)
 
 
 def occurrences_between(

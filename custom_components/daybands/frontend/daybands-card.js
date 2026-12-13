@@ -43,6 +43,16 @@ const TEXTS = {
     skipped: (time, name, state) => `Skipped at ${time}: ${name} is ${state}`,
     states: { on: "on", off: "off", unavailable: "not available" },
     ifText: (name, state) => `if ${name} is ${state}`,
+    action: {
+      title: "What it does",
+      both: "On and off",
+      on: "Only on",
+      off: "Only off",
+      switches: { on: "switches on", off: "switches off" },
+      onHint: "It stays on until you, an automation or another schedule switch it off.",
+      offHint: "It also switches off what Day Bands did not switch on.",
+      valveHint: "The valve stays open until something closes it: check that something does.",
+    },
     condition: {
       title: "Only if",
       add: "Only if…",
@@ -203,6 +213,16 @@ const TEXTS = {
     skipped: (time, name, state) => `Saltata alle ${time}: ${name} ${state === "non disponibile" ? "non è" : "è"} ${state === "non disponibile" ? "disponibile" : state}`,
     states: { on: "acceso", off: "spento", unavailable: "non disponibile" },
     ifText: (name, state) => `se ${name} è ${state}`,
+    action: {
+      title: "Cosa fa",
+      both: "Accendi e spegni",
+      on: "Solo accendi",
+      off: "Solo spegni",
+      switches: { on: "si accende", off: "si spegne" },
+      onHint: "Resta acceso finché non lo spegni tu, un'automazione o un'altra programmazione.",
+      offHint: "Spegne anche quello che non ha acceso Day Bands.",
+      valveHint: "La valvola resta aperta finché qualcosa non la chiude: controlla che succeda.",
+    },
     condition: {
       title: "Solo se",
       add: "Solo se…",
@@ -379,6 +399,10 @@ const timeOn = (item, day, sun) => {
   return (((event + item.start) % DAY) + DAY) % DAY;
 };
 
+// Whether an item goes on for a while: not a script or a scene, and not what only
+// switches on or off.
+const lasts = (item) => item.kind === "band" && !item.action;
+
 // End of a band that starts on a weekday, in minutes from the start of that day
 // (so more than a day if it crosses midnight). Null if it is not known, or if
 // sunset has passed already and the band does not run.
@@ -410,13 +434,13 @@ const marksOf = (items, day, sun) => {
   const previous = (day + 6) % 7;
   for (const item of items) {
     // A band started the day before may still be running after midnight.
-    if (item.kind === "band" && item.days[previous]) {
+    if (lasts(item) && item.days[previous]) {
       const end = endOn(item, previous, sun);
       if (end !== null && end > DAY) marks.push({ item, from: 0, to: end - DAY, spill: true });
     }
     if (item.days[day] && !neverRuns(item, day, sun)) {
       const from = timeOn(item, day, sun);
-      const end = item.kind === "band" ? endOn(item, day, sun) : null;
+      const end = lasts(item) ? endOn(item, day, sun) : null;
       marks.push({ item, from, to: end === null ? null : Math.min(end, DAY) });
     }
   }
@@ -453,8 +477,8 @@ const weekRows = (items, sun, today, t) => {
         .map(({ item, from, to, spill }) =>
           JSON.stringify(
             item.mode === "time" && !item.until
-              ? [from, to, item.kind]
-              : [item.mode, item.start, item.duration, item.kind, Boolean(spill), item.until],
+              ? [from, to, item.kind, item.action]
+              : [item.mode, item.start, item.duration, item.kind, Boolean(spill), item.until, item.action],
           ),
         )
         .sort(),
@@ -485,6 +509,9 @@ const describe = (mark, t) => {
     const sign = item.start < 0 ? "−" : "+";
     const offset = item.start ? ` ${sign}${length(Math.abs(item.start))}` : "";
     when = `${t[item.mode]}${offset}`;
+  }
+  if (item.action) {
+    return item.mode === "time" ? `${t.action.switches[item.action]} ${when}` : `${when} · ${t.action.switches[item.action]}`;
   }
   if (item.until) return `${when} ${untilText(item, t)}`;
   if (item.kind === "band") return `${when} ${t.for} ${length(item.duration)}`;
@@ -543,7 +570,7 @@ const track = (marks, now) => {
     .map((mark) =>
       mark.item.kind === "band" && mark.to !== null
         ? `<i class="band" style="left:${percent(mark.from)};width:${percent(mark.to - mark.from)}"></i>`
-        : `<i class="dot" style="left:${percent(mark.from)}"></i>`,
+        : `<i class="dot${mark.item.action === "off" ? " hollow" : ""}" style="left:${percent(mark.from)}"></i>`,
     )
     .join("");
   const line = now === null ? "" : `<i class="now" style="left:${percent(now)}"></i>`;
@@ -597,6 +624,18 @@ const setEnd = (item, value) => {
   }
 };
 
+// On and off again ("both"), or only one of the two, at one moment.
+const setAction = (item, value) => {
+  if (value === "both") {
+    delete item.action;
+    item.duration ||= 15;
+  } else {
+    item.action = value;
+    item.duration = 0;
+    delete item.until;
+  }
+};
+
 // The days of an item in words.
 const daysText = (days, t) => {
   if (days.every(Boolean)) return t.everyDay;
@@ -612,6 +651,10 @@ const summary = (item, t) => {
   if (item.mode !== "time") {
     const offset = item.start ? ` ${item.start < 0 ? "−" : "+"}${length(Math.abs(item.start))}` : "";
     when = `${capital(t[item.mode])}${offset}`;
+  }
+  if (item.action) {
+    const does = t.action.switches[item.action];
+    return item.mode === "time" ? `${capital(does)} ${when}` : `${when} · ${does}`;
   }
   if (item.until) return `${when} · ${untilText(item, t)}`;
   if (item.kind === "band") return `${when} · ${length(item.duration)}`;
@@ -634,7 +677,7 @@ const copyItems = (items, position, sequence) =>
   items.map((original) => {
     const item = structuredClone(original);
     // A band that ends with the sun has no length to shift the next one by.
-    if (!sequence || item.kind !== "band" || item.until) return item;
+    if (!sequence || !lasts(item) || item.until) return item;
     item.start += (position + 1) * item.duration;
     if (item.mode === "time") {
       // Pushed past midnight: it happens on the following days.
@@ -650,7 +693,7 @@ const overlapping = (lists) => {
   const busy = [];
   return lists.some((items, object) =>
     items
-      .filter((i) => i.kind === "band" && i.mode === "time" && !i.until)
+      .filter((i) => lasts(i) && i.mode === "time" && !i.until)
       .some((item) =>
         item.days.some((on, day) => {
           // With no day chosen, compare the times as if they were on the same one.
@@ -727,6 +770,7 @@ const STYLE = `
   .band { top: 0; bottom: 0; min-width: 5px; border-radius: 4px; background: var(--object); }
   .dot { top: -2px; width: 12px; height: 12px; margin-left: -6px; border-radius: 6px; background: var(--object); }
   .row .dot { top: 0; width: 8px; height: 8px; margin-left: -4px; border-radius: 4px; }
+  .dot.hollow { background: var(--card-background-color); border: 2px solid var(--object); }
   .now { top: -4px; bottom: -4px; width: 2px; background: var(--primary-text-color); }
   .scale { display: flex; justify-content: space-between; font-size: 11px; margin-top: 4px; }
   .week .scale { margin-left: 64px; }
@@ -754,6 +798,7 @@ const STYLE = `
   .remove { color: var(--error-color); min-height: 36px; }
   .choice { display: flex; gap: 6px; }
   .choice button { flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid var(--divider-color); }
+  .choice button[data-act="action"] { flex: 1 1 auto; white-space: nowrap; padding: 0 6px; }
   .choice button[aria-pressed="true"], .week-days button[aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color); }
   .label { color: var(--db-muted); font-size: 14px; }
   .stepper { display: flex; align-items: center; gap: 8px; }
@@ -1111,6 +1156,15 @@ class DayBandsCard extends HTMLElement {
       `<button data-act="${act}" data-item="${index}" data-value="${value}" ${
         pressed === null ? "" : `aria-pressed="${pressed}"`
       } ${extra} ${off}>${escapeHtml(label)}</button>`;
+    const action = item.action || "both";
+    const does =
+      item.kind === "band"
+        ? `<div class="label">${escapeHtml(t.action.title)}</div><div class="choice">${["both", "on", "off"]
+            .map((value) => button("action", value, action === value, t.action[value]))
+            .join("")}</div>${item.action ? `<div class="hint">${escapeHtml(t.action[`${action}Hint`])}</div>` : ""}${
+            item.action === "on" && domainOf(this._draft.entry.entity) === "valve" ? `<div class="note">${escapeHtml(t.action.valveHint)}</div>` : ""
+          }`
+        : "";
     const stepper = (label, act, value) => `<div class="bar"><span class="label">${escapeHtml(label)}</span>
       <span class="stepper">${button(act, -1, null, "−")}<span class="value">${escapeHtml(value)}</span>${button(act, 1, null, "+")}</span></div>`;
     const sunny = item.mode !== "time" || Boolean(item.until) || draft.showModes;
@@ -1121,16 +1175,17 @@ class DayBandsCard extends HTMLElement {
       : "";
     const start =
       item.mode === "time"
-        ? `<label class="bar"><span class="label">${escapeHtml(item.kind === "band" && !sunny ? e.start : e.time)}</span>
+        ? `<label class="bar"><span class="label">${escapeHtml(lasts(item) && !sunny ? e.start : e.time)}</span>
             <input type="time" data-item="${index}" value="${clock(item.start)}" ${off}></label>`
         : stepper(e.offset, "offset", `${item.start > 0 ? "+" : ""}${item.start}`);
     return `<div class="box">
       <div class="bar"><button class="big summary" data-act="open" data-item="${index}" aria-expanded="true">${escapeHtml(summary(item, t))}</button>
         ${button("remove", "", null, e.remove, 'class="remove"')}</div>
+      ${does}
       ${modes}
       ${start}
       ${
-        item.kind === "band" && sunny
+        lasts(item) && sunny
           ? `<div class="label">${escapeHtml(e.end)}</div><div class="choice">${["duration", "sunrise", "sunset"]
               .map((end) => button("end", end, (item.until?.mode || "duration") === end, end === "duration" ? e.endDuration : capital(t[end])))
               .join("")}</div>`
@@ -1139,7 +1194,7 @@ class DayBandsCard extends HTMLElement {
       ${item.until ? stepper(e.endOffset, "end-offset", `${item.until.offset > 0 ? "+" : ""}${item.until.offset}`) : ""}
       ${item.until ? `<div class="hint">${escapeHtml(e.untilHint[item.until.mode])}</div><div class="hint end-today">${escapeHtml(this._endToday(item, t))}</div>` : ""}
       ${
-        item.kind === "band" && !item.until
+        lasts(item) && !item.until
           ? `<div class="bar"><span class="label">${escapeHtml(e.duration)}</span>
               <span class="stepper">${button("duration", -1, null, "−")}<input class="minutes" type="number" inputmode="numeric" min="1" max="${DAY}"
                 data-item="${index}" value="${item.duration}" aria-label="${escapeHtml(e.duration)}" ${off}><span class="label">${escapeHtml(e.minutes)}</span>${button("duration", 1, null, "+")}</span></div>`
@@ -1158,7 +1213,7 @@ class DayBandsCard extends HTMLElement {
               <div class="choice">${["on", "off"]
                 .map((state) => button("cond-state", state, item.only_if.state === state, t.condition.is[state]))
                 .join("")}</div>
-              <div class="hint">${escapeHtml(item.kind === "band" ? t.condition.hint : t.condition.runHint)}</div></div>`
+              <div class="hint">${escapeHtml(lasts(item) ? t.condition.hint : t.condition.runHint)}</div></div>`
           : button("cond-open", "", null, t.condition.add, 'class="link"')
       }
     </div>`;
@@ -1354,7 +1409,7 @@ class DayBandsCard extends HTMLElement {
           const from = timeOn(item, today, this._data.sun);
           if (from === null) return [];
           if (neverRuns(item, today, this._data.sun)) return [];
-          const end = item.kind === "band" ? endOn(item, today, this._data.sun) : null;
+          const end = lasts(item) ? endOn(item, today, this._data.sun) : null;
           return [{ item, from, to: end === null ? null : Math.min(end, DAY) }];
         });
         return `<div class="preview" style="--object:${source.color}"><span class="who">${escapeHtml(names[i])}</span>${track(marks, null)}</div>`;
@@ -1611,6 +1666,7 @@ class DayBandsCard extends HTMLElement {
       else if (act === "duration") item.duration = stepDuration(item.duration, value > 0);
       else if (act === "offset") item.start = Math.max(-720, Math.min(720, item.start + 5 * Number(value)));
       else if (act === "mode") setMode(item, value);
+      else if (act === "action") setAction(item, value);
       else if (act === "end") setEnd(item, value);
       else if (act === "end-offset") item.until.offset = Math.max(-720, Math.min(720, item.until.offset + 5 * Number(value)));
       else if (act === "cond-state") item.only_if.state = value;

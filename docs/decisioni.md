@@ -80,3 +80,9 @@ settimanali sia negli eventi di una volta (che ora possono anche iniziare con il
 - Script e scene solo tra loro. Gli utenti normali devono essere abilitati su tutti.
 - I programmi settimanali restano per oggetto: per quelli c'è "Copia su altri oggetti".
 
+## Solo accendi, solo spegni (13/12/2026)
+- `action: "on" | "off"` su fasce ed eventi: un momento, senza durata. Assente = accendi e spegni.
+- *Solo accendi* non prende in carico l'oggetto (una fascia in corso continua a spegnerlo alla fine).
+- *Solo spegni* spegne chiunque l'abbia acceso, con gli stessi tentativi di una fine fascia, ma non durante una fascia.
+- Chi ha una durata massima non può usare *Solo accendi*.
+- Se l'oggetto non è disponibile, *Solo accendi* va perso; *Solo spegni* riprova.

@@ -25,6 +25,7 @@ Home Assistant does the switching, so it has to be on.
 - **Runs** (once, at a given time): `script`, `scene`.
 - Fixed times or **sunrise and sunset**, earlier or later; bands can cross midnight.
 - A band ends after a duration, set to the minute, or **until sunrise or sunset**.
+- **Only on** or **only off**: one moment, with nothing undone later.
 - **Only if**: a band starts only if a sensor or a switch is on, or off.
 - **Calendar**: one-off events, also **for more objects at once**, "skip this time", and who else may add them.
 - **Copy** to other objects, with the same times or in sequence, and **saved programs**.
@@ -92,6 +93,10 @@ and it can be undone.
 ### A script at 23:00 on weeknights
 Add `script.good_night` to the card, **+ Add**, time 23:00, days Monday to Thursday and Sunday.
 
+### Everything off at night
+Add the lights to the card, choose one, **+ Add**, **Only off**, time 23:30, every day. It switches off also what was
+switched on by hand. Use **Copy to other objects** for the rest.
+
 ### A wall tablet
 A calendar that only shows the garden, without buttons:
 
@@ -144,6 +149,8 @@ Each object is its entity ID, or `entity` with `name`, `icon` and `color`.
 - **Month**: dots for the weekly schedules, a circle for one-off events; tap a day to see it.
 - **One-off events**: a date, start, duration or sunrise/sunset, a note and "Only if". Finished ones are marked
   "done", can be deleted right away and are removed once their day is over.
+- **Finding objects**: search by name, or choose a type (lights, switches, valves, scripts…); what you have ticked
+  stays on top.
 - **More objects in one event**: tick up to 20. Start, duration, note and "Only if" are the same for all. Scripts and
   scenes, which have no duration, go only with each other. Who is not an administrator must be allowed on every one of
   them, and the shortest of their limits counts. For objects that always go together, a Home Assistant light or switch
@@ -190,6 +197,15 @@ The engine acts **only at the start and at the end** of a band: in between it re
 | It was already on when the band starts | it is not switched off at the end (same exception) |
 | Overlapping bands | it stays on while at least one asks for it |
 | You change or suspend the schedule during a band | what it had switched on and is no longer wanted is switched off |
+
+### Only on, only off
+Besides *On and off*, a band (and an event of the calendar) can do just one of the two, at one time or with the sun.
+
+- **Only on**: what it switches on **stays on** until you, an automation or another schedule switch it off. Who has a
+  longest duration on an object cannot use it there.
+- **Only off**: switches off whatever switched it on. If it is not confirmed, it is tried again, unless a band is
+  going on at that moment.
+- Scripts and scenes are simply run: they have neither.
 
 ### Only if
 Every band, script or scene can have **one condition**: a binary sensor, a helper, a switch, a light or a fan that

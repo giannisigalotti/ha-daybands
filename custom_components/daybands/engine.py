@@ -7,7 +7,7 @@ happen, and state changes are followed only for the entities it is waiting on.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
@@ -365,7 +365,12 @@ class Engine:
         entity_id = event["entity_id"]
         if (longest := self.allowed.get(entity_id)) is None:
             raise Refused("not_allowed")
-        if event["kind"] == "run":
+        if event["kind"] == "run" or event.get("action") == "off":
+            return
+        # Left on with no end: only where there is no longest duration.
+        if event.get("action") == "on":
+            if longest < 1440:
+                raise Refused("only_on")
             return
         # Events one after the other count together.
         spans = [(new.start, new.end)]
@@ -474,6 +479,7 @@ class Engine:
                         "start": o.start.isoformat(),
                         "end": o.end.isoformat(),
                         "only_if": o.only_if,
+                        "action": o.action,
                         "event_id": o.event_id,
                         "event": event,
                         "skipped_by": skip["user_name"] if skip else None,
@@ -542,8 +548,11 @@ class Engine:
                 if memory.empty:
                     del self.memory[entity_id]
                 continue
+            bands = [o for o in found if not o.action]
+            switches = [o for o in found if o.action]
+            self._do_switches(entity_id, memory, switches, bands, now, calls)
             self._do_bands(
-                entity_id, memory, found, now, entity_id in (check or ()), calls
+                entity_id, memory, bands, now, entity_id in (check or ()), calls
             )
             moments += [m for o in found for m in (o.start, o.end) if m > now]
             moments += [
@@ -627,6 +636,56 @@ class Engine:
         now: datetime,
         calls: list[Call],
     ) -> None:
+        for _ in self._due(entity_id, memory, found, now):
+            calls.append((split_entity_id(entity_id)[0], "turn_on", entity_id))
+
+    def _do_switches(
+        self,
+        entity_id: str,
+        memory: Memory,
+        found: list[Occurrence],
+        bands: list[Occurrence],
+        now: datetime,
+        calls: list[Call],
+    ) -> None:
+        """Do what only switches on or off, leaving nothing to be undone later."""
+        for occurrence in self._due(entity_id, memory, found, now):
+            is_on = _is_on(self.hass.states.get(entity_id))
+            in_band = any(
+                o.start <= now < o.end
+                and memory.bands.get(o.key, {}).get("status") != "skip"
+                for o in bands
+            )
+            if occurrence.action == "on":
+                memory.off = None
+                # A band still going on switches off at its end as usual.
+                if not in_band:
+                    memory.owned = False
+                if is_on is not True:
+                    calls.append(_call(entity_id, True))
+                continue
+            memory.owned = False
+            # A band that could not start yet is not to start any more.
+            for band in memory.bands.values():
+                if band["status"] == "wait":
+                    band["status"] = "on"
+            if is_on is False:
+                continue
+            # Checked and tried again like the end of a band, but not during one:
+            # there it could later switch off what somebody switched on again.
+            if not in_band:
+                memory.off = {"since": now.isoformat(), "checks": 0}
+            if is_on is not None:
+                calls.append(_call(entity_id, False))
+
+    def _due(
+        self,
+        entity_id: str,
+        memory: Memory,
+        found: list[Occurrence],
+        now: datetime,
+    ) -> Iterator[Occurrence]:
+        """Give what has no duration and is to be done now, once."""
         since = max(
             self._started_at,
             self._edited_at.get(entity_id, self._started_at),
@@ -640,7 +699,7 @@ class Engine:
                     self._skip(memory, occurrence)
                     continue
                 memory.skipped = None
-                calls.append((split_entity_id(entity_id)[0], "turn_on", entity_id))
+                yield occurrence
 
     def _do_bands(
         self,

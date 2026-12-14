@@ -39,8 +39,8 @@ settimanale** degli oggetti e un **calendario** per quello che succede giorno pe
 ## Installazione
 Serve Home Assistant **2026.10 o successivo**.
 
-1. In HACS apri **⋮ → Repository personalizzati**, aggiungi `https://github.com/giannisigalotti/ha-daybands` come
-   *Integrazione*, poi scarica **Day Bands**.
+1. In HACS cerca **Day Bands** e scaricala. Finché non è ancora nell'elenco di HACS, prima apri
+   **⋮ → Repository personalizzati** e aggiungi `https://github.com/giannisigalotti/ha-daybands` come *Integrazione*.
 2. Riavvia Home Assistant.
 3. **Impostazioni → Dispositivi e servizi → Aggiungi integrazione → Day Bands**. Non c'è nulla da configurare.
 4. Modifica una plancia e aggiungi la card **Day Bands**, la card **Day Bands calendar**, o entrambe.

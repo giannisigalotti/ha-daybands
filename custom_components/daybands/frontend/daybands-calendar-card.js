@@ -182,6 +182,7 @@ const FAR_DAYS = 366;
 const MONTHS_AHEAD = 11;
 // From this width the month and the chosen day are side by side.
 const WIDE = 640;
+const RETRY = 15000;
 // As many as the integration takes in one event.
 const MOST_TOGETHER = 20;
 
@@ -419,6 +420,7 @@ const define = (shared) => {
 
     _unsubscribe() {
       this._request = (this._request || 0) + 1;
+      clearTimeout(this._retry);
       this._subscription?.then((unsubscribe) => unsubscribe()).catch(() => {});
       this._subscription = null;
     }
@@ -448,6 +450,8 @@ const define = (shared) => {
         this._subscription = null;
         this._error = err?.code === "not_loaded" || err?.code === "unknown_command" ? "notLoaded" : "failed";
         this._render();
+        // Opened while Home Assistant is still starting: the integration comes a little later.
+        if (this.isConnected) this._retry = setTimeout(() => this._subscribe(), RETRY);
       });
     }
 

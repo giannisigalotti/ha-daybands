@@ -39,8 +39,8 @@ Home Assistant does the switching, so it has to be on.
 ## Installation
 Home Assistant **2026.10 or later**.
 
-1. In HACS open **⋮ → Custom repositories**, add `https://github.com/giannisigalotti/ha-daybands` with type
-   *Integration*, then download **Day Bands**.
+1. In HACS search for **Day Bands** and download it. While it is not in the HACS list yet, first open
+   **⋮ → Custom repositories** and add `https://github.com/giannisigalotti/ha-daybands` with type *Integration*.
 2. Restart Home Assistant.
 3. **Settings → Devices & services → Add integration → Day Bands**. There is nothing to configure.
 4. Edit a dashboard and add the **Day Bands** card, the **Day Bands calendar** card, or both.

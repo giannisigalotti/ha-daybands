@@ -892,6 +892,8 @@ const STYLE = `
 
 // From this width on, the list of objects and the schedule of one stay side by side.
 const WIDE = 640;
+// Wait between two attempts to reach the integration.
+const RETRY = 15000;
 
 class DayBandsCard extends HTMLElement {
   static getConfigElement() {
@@ -991,6 +993,7 @@ class DayBandsCard extends HTMLElement {
 
   _unsubscribe() {
     this._request = (this._request || 0) + 1;
+    clearTimeout(this._retry);
     this._subscription?.then((unsubscribe) => unsubscribe()).catch(() => {});
     this._subscription = null;
   }
@@ -1028,6 +1031,8 @@ class DayBandsCard extends HTMLElement {
       this._subscription = null;
       this._error = err?.code === "not_loaded" || err?.code === "unknown_command" ? "notLoaded" : "failed";
       this._render();
+      // Opened while Home Assistant is still starting: the integration comes a little later.
+      if (this.isConnected) this._retry = setTimeout(() => this._subscribe(), RETRY);
     });
   }
 

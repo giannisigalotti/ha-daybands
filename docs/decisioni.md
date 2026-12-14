@@ -78,7 +78,21 @@ settimanali sia negli eventi di una volta (che ora possono anche iniziare con il
 - Un evento del calendario può avere fino a 20 oggetti. Il motore tiene un evento per oggetto, legati da `group`:
   si modificano, saltano ed eliminano insieme.
 - Script e scene solo tra loro. Gli utenti normali devono essere abilitati su tutti.
-- I programmi settimanali restano per oggetto: per quelli c'è "Copia su altri oggetti".
+- I programmi settimanali restavano per oggetto, con "Copia su altri oggetti" (superato, vedi sotto).
+
+## Programmi settimanali condivisi (14/12/2026)
+- Stesse fasce per più oggetti (fino a 20): ogni oggetto ha il suo programma, legato agli altri da `group`;
+  il motore resta per oggetto. Si sceglie prima chi, poi le fasce.
+- Nell'elenco una riga sola con tutti i nomi e il numero sull'icona (scelta rispetto alle icone affiancate).
+- Si salva su tutti; chi esce dal gruppo tiene una copia. Un gruppo di uno non è un gruppo.
+- Si parte dalle fasce del primo oggetto spuntato che ne ha.
+- Fasce (luci, interruttori, ventole, valvole) e orari (script, scene) non stanno insieme.
+- Dal calendario: con "Ogni settimana" si spuntano più oggetti, poi "Avanti". Prima di salvare si legge chi perde
+  le sue fasce o esce da un gruppo.
+- Dal calendario l'amministratore elimina la fascia dal programma (per tutte le settimane e tutto il gruppo), con
+  conferma: comando `daybands/item_delete`.
+- Nel calendario lo stesso momento è una riga sola e "salta" vale per tutti.
+- Copiare su un oggetto di un gruppo lo stacca, a meno che tutto il gruppo riceva le stesse fasce.
 
 ## Solo accendi, solo spegni (13/12/2026)
 - `action: "on" | "off"` su fasce ed eventi: un momento, senza durata. Assente = accendi e spegni.

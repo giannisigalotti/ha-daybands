@@ -131,6 +131,22 @@ const TEXTS = {
       retry: "Retry the failed ones",
       close: "Done",
     },
+    group: {
+      add: "+ Bands for several objects",
+      title: "Bands for several objects",
+      hint: "Choose the objects: the bands you set hold for all of them.",
+      count: (n) => `${n} objects`,
+      change: "Change objects",
+      starts: (lines) => `Starts from its bands: ${lines}`,
+      same: "Same bands already",
+      replaced: (n) => (n === 1 ? "Its band will be replaced" : `Its ${n} bands will be replaced`),
+      leaves: (names) => `Leaves ${names}`,
+      removed: "Taken out: keeps a copy of the bands",
+      next: (n) => `Next with ${n} objects`,
+      done: (n) => (n === 1 ? "Done with 1 object" : `Done with ${n} objects`),
+      together: (names) => `With ${names}: taken out of it`,
+      unsaved: "Save to apply.",
+    },
     programs: {
       loadOne: "Load a program",
       saveAs: "Save as a program",
@@ -300,6 +316,22 @@ const TEXTS = {
       saved: "salvato",
       retry: "Riprova quelli non riusciti",
       close: "Fine",
+    },
+    group: {
+      add: "+ Fasce per più oggetti",
+      title: "Fasce per più oggetti",
+      hint: "Scegli gli oggetti: le fasce che definisci valgono per tutti.",
+      count: (n) => `${n} oggetti`,
+      change: "Cambia oggetti",
+      starts: (lines) => `Si parte dalle sue fasce: ${lines}`,
+      same: "Ha già le stesse fasce",
+      replaced: (n) => (n === 1 ? "La sua fascia sarà sostituita" : `Le sue ${n} fasce saranno sostituite`),
+      leaves: (names) => `Si stacca da ${names}`,
+      removed: "Tolto: tiene una copia delle fasce",
+      next: (n) => `Avanti con ${n} oggetti`,
+      done: (n) => (n === 1 ? "Conferma 1 oggetto" : `Conferma ${n} oggetti`),
+      together: (names) => `Insieme a ${names}: si staccherà`,
+      unsaved: "Salva per applicare.",
     },
     programs: {
       loadOne: "Carica un programma",
@@ -669,6 +701,9 @@ const programOf = ({ enabled, always_off: alwaysOff, items }) => ({
 });
 
 const domainOf = (entity) => entity.split(".")[0];
+// The most that can share a program.
+const SHARED = 20;
+const sameItems = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const kindOf = (entity) => (RUN_DOMAINS.includes(domainOf(entity)) ? "run" : "band");
 
 // The items of an object as they are given to another one. In sequence, the
@@ -781,6 +816,13 @@ const STYLE = `
   .object[data-open] { cursor: pointer; }
   .object[data-open]:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
   .chevron { flex: none; color: var(--db-muted); }
+  .name.all { white-space: normal; line-height: 1.35; }
+  .icon.stack { position: relative; }
+  .count { position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; border-radius: 9px; display: flex;
+    align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: var(--primary-color); color: var(--text-primary-color); }
+  .members { display: flex; flex-wrap: wrap; gap: 6px; }
+  .members span { font-size: 13px; padding: 5px 10px; border-radius: 16px; background: var(--db-surface); }
+  .add-group { min-height: 48px; border-radius: 14px; border: 1px dashed var(--divider-color); }
   .bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .back { align-self: flex-start; min-height: 40px; color: var(--primary-color); }
   .dots { width: 44px; height: 44px; border-radius: 22px; font-size: 22px; font-weight: 700; }
@@ -866,6 +908,9 @@ class DayBandsCard extends HTMLElement {
     this._hideIdle = Boolean(this._config.hide_idle);
     this._unsubscribe();
     this._data = null;
+    // Opened by the calendar: what it follows, and what it only read to choose from.
+    this._following = null;
+    this._others = {};
     this._draft = null;
     this._panel = null;
     this._menu = false;
@@ -931,7 +976,8 @@ class DayBandsCard extends HTMLElement {
   }
 
   _look() {
-    const states = this._entries.map(({ entity }) => {
+    const shown = new Set([...this._entries.map((e) => e.entity), ...Object.keys(this._data?.programs || {})]);
+    const states = [...shown].map((entity) => {
       const state = this._hass.states[entity];
       return state ? `${state.attributes.friendly_name}|${state.attributes.icon}` : "-";
     });
@@ -942,6 +988,13 @@ class DayBandsCard extends HTMLElement {
     this._request = (this._request || 0) + 1;
     this._subscription?.then((unsubscribe) => unsubscribe()).catch(() => {});
     this._subscription = null;
+  }
+
+  // Opened by the calendar the card follows what it shows, not all it could choose.
+  get _watched() {
+    const { open, group } = this._config;
+    if (!open) return this._entries.map((entry) => entry.entity);
+    return this._following || [...new Set([open, ...(group || [])])];
   }
 
   _subscribe() {
@@ -956,14 +1009,14 @@ class DayBandsCard extends HTMLElement {
       (data) => {
         if (request !== this._request) return;
         const first = !this._data;
-        this._data = data;
-        if (first && this._config.open) return this._open(this._config.open);
+        this._data = { ...data, programs: { ...this._others, ...data.programs } };
+        if (first && this._config.open) return this._openConfigured();
         // Changed elsewhere and nothing to lose: the open object follows.
         const draft = this._draft;
-        if (draft && !draft.dirty && !draft.saving) this._load(draft, data.programs[draft.entry.entity]);
+        if (draft && !draft.dirty && !draft.saving) this._load(draft, this._data.programs[draft.anchor]);
         this._refresh();
       },
-      { type: "daybands/subscribe", entities: this._entries.map((entry) => entry.entity) },
+      { type: "daybands/subscribe", entities: this._watched },
     );
     this._subscription.catch((err) => {
       if (request !== this._request) return;
@@ -985,6 +1038,55 @@ class DayBandsCard extends HTMLElement {
       missing: !state,
       items: program.items.filter((item) => item.days.some(Boolean)),
     };
+  }
+
+  // Who shares the program of an object, itself included, in the order of the card.
+  _membersOf(entity) {
+    const members = this._data?.programs[entity]?.members;
+    return members ? this._inOrder(members) : [entity];
+  }
+
+  _inOrder(entities) {
+    const listed = this._entries.map((entry) => entry.entity);
+    const place = (entity) => (listed.includes(entity) ? listed.indexOf(entity) : listed.length);
+    return [...entities].sort((a, b) => place(a) - place(b));
+  }
+
+  // One row for each program: who shares it with an object shown before has none.
+  get _rows() {
+    const seen = new Set();
+    return this._entries.filter(({ entity }) => {
+      if (seen.has(entity)) return false;
+      for (const member of this._membersOf(entity)) seen.add(member);
+      return true;
+    });
+  }
+
+  // What the open program is called: the object, or all of those who share it.
+  _draftName() {
+    return this._namesOf(this._draft.members);
+  }
+
+  _namesOf(entities) {
+    return entities.map((entity) => this._nameOf(entity)).join(", ");
+  }
+
+  // What the engine says of each of them, with its name when there are several.
+  _notes(entities) {
+    const t = textsOf(this._hass);
+    return entities
+      .map((entity) => {
+        const program = this._data.programs[entity];
+        const note = !this._hass.states[entity]
+          ? t.missing
+          : program
+            ? statusText(program, this._hass.config.time_zone, t, new Date(), this._stateName)
+            : "";
+        return note && entities.length > 1 ? `${this._nameOf(entity)}: ${note}` : note;
+      })
+      .filter(Boolean)
+      .map((note) => `<div class="note">${escapeHtml(note)}</div>`)
+      .join("");
   }
 
   // Nothing will ever happen: suspended, or nothing with a day chosen.
@@ -1024,25 +1126,28 @@ class DayBandsCard extends HTMLElement {
         )
         .join("")}${SCALE}</span>`;
     }
-    const note = object.missing ? t.missing : statusText(program, this._hass.config.time_zone, t, new Date(), this._stateName);
+    const members = this._membersOf(entry.entity);
+    const shared = members.length > 1;
     const suspended = !program.enabled && items.length;
-    const chosen = this._wide && this._draft?.entry.entity === entry.entity;
+    const chosen = this._wide && members.includes(this._draft?.anchor);
     return `<div class="object${empty || !program.enabled ? " dim" : ""}${chosen ? " chosen" : ""}" style="--object:${object.color}"
       ${chosen ? 'aria-current="true"' : ""} data-open="${escapeHtml(entry.entity)}" role="button" tabindex="0">
       <span class="head">
-        <span class="icon"><ha-icon icon="${escapeHtml(object.icon)}"></ha-icon></span>
-        <span class="title"><span class="name">${escapeHtml(object.name)}</span>${
+        <span class="icon${shared ? " stack" : ""}"><ha-icon icon="${escapeHtml(object.icon)}"></ha-icon>${
+          shared ? `<b class="count">${members.length}</b>` : ""
+        }</span>
+        <span class="title"><span class="name${shared ? " all" : ""}">${escapeHtml(shared ? this._namesOf(members) : object.name)}</span>${
           times === null ? "" : `<span class="times">${escapeHtml(times)}</span>`
         }</span>
         ${suspended ? `<span class="badge">${escapeHtml(t.suspended)}</span>` : ""}
         <span class="chevron" aria-hidden="true">›</span>
-      </span>${body}${note ? `<div class="note">${escapeHtml(note)}</div>` : ""}</div>`;
+      </span>${body}${this._notes(members)}</div>`;
   }
 
   // Shows or hides the idle objects; with them hidden it says how many there are.
   _eye() {
     if (!this._data) return "";
-    const idle = this._entries.filter((entry) => this._isIdle(entry)).length;
+    const idle = this._rows.filter((entry) => this._isIdle(entry)).length;
     if (!idle) return "";
     const t = textsOf(this._hass);
     const label = escapeHtml(this._hideIdle ? t.showIdle(idle) : t.hideIdle);
@@ -1066,7 +1171,8 @@ class DayBandsCard extends HTMLElement {
 
   // Put the saved program of an object into the draft.
   _load(draft, program) {
-    Object.assign(draft, programOf(program), { revision: program.revision, dirty: false, error: null, message: null });
+    const members = program.members ? this._inOrder(program.members) : [draft.anchor];
+    Object.assign(draft, programOf(program), { members, revision: program.revision, dirty: false, error: null, message: null });
     if (draft.open >= draft.items.length) draft.open = null;
   }
 
@@ -1074,16 +1180,58 @@ class DayBandsCard extends HTMLElement {
     const entry = this._entries.find((e) => e.entity === entity);
     const program = this._data?.programs[entity];
     if (!entry || !program) return null;
-    const draft = { entry, open: null, showModes: false, saving: false, saved: false };
+    // The anchor is the object whose saved program is being changed.
+    const draft = { entry, anchor: entity, open: null, showModes: false, saving: false, saved: false, fresh: false };
     this._load(draft, program);
     return draft;
+  }
+
+  // Opened by the calendar: on one object, or on several that are to share a program.
+  _openConfigured() {
+    const { open, group } = this._config;
+    if (group?.length > 1) {
+      const members = this._inOrder(group);
+      if (!sameItems([...members].sort(), [...this._membersOf(members[0])].sort())) {
+        this._startGroup(members);
+        return this._render();
+      }
+    }
+    this._open(open);
+  }
+
+  // One program for these, to be saved: it starts from the first that has one.
+  _startGroup(members) {
+    const source = members.find((e) => this._data.programs[e].items.length) || members[0];
+    this._draft = this._draftOf(source);
+    this._draft.members = members;
+    this._draft.fresh = true;
+    this._draft.entry = this._entries.find((e) => e.entity === members[0]);
+    this._changed();
+  }
+
+  // What saving another choice of objects does to them, said before.
+  _effects() {
+    const g = textsOf(this._hass).group;
+    const draft = this._draft;
+    const saved = this._membersOf(draft.anchor);
+    if (sameItems([...saved].sort(), [...draft.members].sort())) return "";
+    const notes = [];
+    const add = (entity, text) => notes.push(`${this._nameOf(entity)}: ${text}`);
+    for (const member of draft.members.filter((m) => !saved.includes(m))) {
+      const items = this._data.programs[member]?.items || [];
+      if (items.length && !sameItems(items, draft.items)) add(member, g.replaced(items.length));
+      const others = this._membersOf(member).filter((m) => m !== member && !draft.members.includes(m));
+      if (others.length) add(member, g.leaves(this._namesOf(others)));
+    }
+    if (saved.length > 1) for (const member of saved.filter((m) => !draft.members.includes(m))) add(member, g.removed);
+    return notes.map((note) => `<div class="note">${escapeHtml(note)}</div>`).join("");
   }
 
   _open(entity) {
     // Side by side the list stays there while an object or a panel is open.
     if (this._panel?.apply?.running) return;
     const current = this._draft;
-    if (current?.entry.entity === entity) current.auto = false;
+    if (current && !current.fresh && this._membersOf(entity).includes(current.anchor)) current.auto = false;
     else {
       const draft = this._draftOf(entity);
       if (!draft) return;
@@ -1111,7 +1259,8 @@ class DayBandsCard extends HTMLElement {
 
   async _save() {
     const draft = this._draft;
-    const { entity } = draft.entry;
+    const entity = draft.anchor;
+    const { members } = draft;
     draft.saving = true;
     draft.error = null;
     this._render();
@@ -1119,11 +1268,27 @@ class DayBandsCard extends HTMLElement {
       const program = await this._hass.callWS({
         type: "daybands/save",
         entity_id: entity,
+        entities: members,
         program: programOf(draft),
         revision: draft.revision,
       });
       this._data.programs[entity] = program;
-      this._load(draft, program);
+      // Taken out of the group by this very change: go on with one that stayed.
+      if (!members.includes(entity)) {
+        draft.anchor = members[0];
+        draft.entry = this._entries.find((e) => e.entity === members[0]) || draft.entry;
+      }
+      draft.fresh = false;
+      // Each of them has the program now: do not wait to be told.
+      for (const member of members) {
+        this._data.programs[member] = { ...program, ...this._data.programs[member], ...programOf(program) };
+      }
+      this._load(draft, members.includes(entity) ? program : this._data.programs[draft.anchor]);
+      if (this._config.open) {
+        this._following = [...members];
+        this._others = {};
+        this._subscribe();
+      }
       draft.saved = true;
     } catch (err) {
       draft.error = textsOf(this._hass).edit.errors[err?.code] ? err.code : "failed";
@@ -1162,7 +1327,7 @@ class DayBandsCard extends HTMLElement {
         ? `<div class="label">${escapeHtml(t.action.title)}</div><div class="choice">${["both", "on", "off"]
             .map((value) => button("action", value, action === value, t.action[value]))
             .join("")}</div>${item.action ? `<div class="hint">${escapeHtml(t.action[`${action}Hint`])}</div>` : ""}${
-            item.action === "on" && domainOf(this._draft.entry.entity) === "valve" ? `<div class="note">${escapeHtml(t.action.valveHint)}</div>` : ""
+            item.action === "on" && this._draft.members.some((m) => domainOf(m) === "valve") ? `<div class="note">${escapeHtml(t.action.valveHint)}</div>` : ""
           }`
         : "";
     const stepper = (label, act, value) => `<div class="bar"><span class="label">${escapeHtml(label)}</span>
@@ -1229,7 +1394,8 @@ class DayBandsCard extends HTMLElement {
     const run = RUN_DOMAINS.includes(domain);
     const admin = this._canEdit;
     const off = draft.saving ? "disabled" : "";
-    const note = object.missing ? t.missing : statusText(object.program, this._hass.config.time_zone, t, new Date(), this._stateName);
+    const { members } = draft;
+    const shared = members.length > 1;
     const dots = admin ? this._dots("object") : "";
     const copyable = this._targets(entry.entity).length && draft.items.length;
     const action = (act, label, disabled = false) =>
@@ -1249,7 +1415,7 @@ class DayBandsCard extends HTMLElement {
       : "";
     const head = `<div class="head" style="--object:${object.color}">
       <span class="icon"><ha-icon icon="${escapeHtml(object.icon)}"></ha-icon></span>
-      <span class="title"><span class="name">${escapeHtml(object.name)}</span></span>
+      <span class="title"><span class="name">${escapeHtml(shared ? t.group.count(members.length) : object.name)}</span></span>
       ${
         admin
           ? `<button class="toggle" data-act="master" role="switch" aria-checked="${draft.enabled}" aria-label="${escapeHtml(e.active)}" ${off}></button>`
@@ -1268,7 +1434,13 @@ class DayBandsCard extends HTMLElement {
     const back = this._config.open || this._wide ? "<span></span>" : `<button class="back" data-act="back">‹ ${escapeHtml(e.back)}</button>`;
     return `<div class="bar">${back}${dots}</div>
       ${sheet}${head}
-      ${note ? `<div class="note">${escapeHtml(note)}</div>` : ""}
+      ${shared ? `<div class="members">${members.map((m) => `<span>${escapeHtml(this._nameOf(m))}</span>`).join("")}</div>` : ""}
+      ${
+        admin && this._entries.length > 1 && (shared || draft.fresh)
+          ? `<button class="back" data-act="group-change" ${off}>${escapeHtml(t.group.change)}</button>`
+          : ""
+      }
+      ${this._notes(members)}${admin ? this._effects() : ""}
       ${run ? `<div class="hint">${escapeHtml(e.isRun[domain])}</div>` : ""}
       ${state ? `<div class="hint status">${escapeHtml(state)}</div>` : ""}
       ${rows || `<div class="hint">${escapeHtml(e.none)}</div>`}
@@ -1276,7 +1448,7 @@ class DayBandsCard extends HTMLElement {
       ${draft.error ? `<div class="note" role="alert">${escapeHtml(e.errors[draft.error])}</div>` : ""}
       <div class="foot" ${draft.dirty || draft.saving ? "" : "hidden"}>
         <button class="back" data-act="undo" ${off}>${escapeHtml(e.undo)}</button>
-        <button class="save" data-act="save" ${off}>${escapeHtml(e.save)}</button></div>`;
+        <button class="save" data-act="save" ${off || (draft.fresh && !draft.items.length ? "disabled" : "")}>${escapeHtml(e.save)}</button></div>`;
   }
 
   _dots(scope) {
@@ -1286,9 +1458,10 @@ class DayBandsCard extends HTMLElement {
 
   // The objects of the card that can receive the items of another one.
   _targets(source) {
+    const together = this._draft?.members || [source];
     return this._entries
       .map((entry) => entry.entity)
-      .filter((entity) => entity !== source && kindOf(entity) === kindOf(source));
+      .filter((entity) => entity !== source && !together.includes(entity) && kindOf(entity) === kindOf(source));
   }
 
   // Save into several objects, one after the other, noting how each one went.
@@ -1298,17 +1471,25 @@ class DayBandsCard extends HTMLElement {
     for (const entity of entities) delete job.results[entity];
     this._render();
     for (const entity of entities) {
+      if (job.results[entity]) continue;
       const current = this._data.programs[entity];
+      const items = job.itemsFor(entity);
+      // A group stays one if all of it gets the same; otherwise this one leaves it.
+      const members = this._membersOf(entity);
+      const whole = members.every((m) => entities.includes(m) && sameItems(job.itemsFor(m), items));
+      const saved = whole ? members : [entity];
       try {
         this._data.programs[entity] = await this._hass.callWS({
           type: "daybands/save",
           entity_id: entity,
-          program: { ...programOf(current), items: job.itemsFor(entity) },
+          entities: saved,
+          program: { ...programOf(current), items },
           revision: current.revision,
         });
-        job.results[entity] = "ok";
+        for (const member of saved) job.results[member] = "ok";
       } catch (err) {
-        job.results[entity] = textsOf(this._hass).edit.errors[err?.code] ? err.code : "failed";
+        const code = textsOf(this._hass).edit.errors[err?.code] ? err.code : "failed";
+        for (const member of saved) job.results[member] = code;
       }
       this._render();
     }
@@ -1336,7 +1517,8 @@ class DayBandsCard extends HTMLElement {
   }
 
   _nameOf(entity) {
-    return this._object(this._entries.find((entry) => entry.entity === entity)).name;
+    const entry = this._entries.find((e) => e.entity === entity);
+    return entry ? this._object(entry).name : this._stateName(entity);
   }
 
   // ----- Condition -----
@@ -1360,11 +1542,119 @@ class DayBandsCard extends HTMLElement {
   _conditionHtml() {
     const t = textsOf(this._hass);
     const source = this._object(this._draft.entry);
-    return `<button class="back" data-act="panel-close">‹ ${escapeHtml(source.name)}</button>
+    return `<button class="back" data-act="panel-close">‹ ${escapeHtml(this._draftName())}</button>
       <h2>${escapeHtml(t.condition.title)}</h2>
       <input id="condition-search" class="field" type="search" value="${escapeHtml(this._panel.search)}"
         placeholder="${escapeHtml(t.editor.search)}" aria-label="${escapeHtml(t.editor.search)}">
       <div class="found" style="display:flex;flex-direction:column;gap:10px">${this._conditionList()}</div>`;
+  }
+
+  // ----- Several objects with one program -----
+
+  async _readOthers() {
+    const panel = this._panel;
+    const followed = new Set(this._watched.flatMap((entity) => this._membersOf(entity)));
+    const others = this._entries.map((entry) => entry.entity).filter((entity) => !followed.has(entity));
+    const found = {};
+    try {
+      // As many at a time as the integration takes.
+      for (let from = 0; from < others.length; from += 100) {
+        let answer;
+        const first = new Promise((resolve) => (answer = resolve));
+        const unsubscribe = await this._hass.connection.subscribeMessage((data) => answer(data.programs), {
+          type: "daybands/subscribe",
+          entities: others.slice(from, from + 100),
+        });
+        Object.assign(found, await first);
+        unsubscribe();
+      }
+      this._others = found;
+      Object.assign(this._data.programs, found);
+      panel.loading = false;
+    } catch {
+      panel.failed = true;
+    }
+    if (this._panel === panel) this._render();
+  }
+
+  // What the choice starts from: the open group, or the first ticked with bands.
+  _groupSource() {
+    const { draft, selected } = this._panel;
+    if (draft) return { entity: draft.anchor, ...programOf(draft) };
+    const entity = this._inOrder(selected).find((e) => this._data.programs[e].items.length);
+    return entity ? { entity, ...programOf(this._data.programs[entity]) } : null;
+  }
+
+  _groupHtml() {
+    const t = textsOf(this._hass);
+    const g = t.group;
+    const { draft, selected, loading, failed, search } = this._panel;
+    const back = draft ? this._namesOf(draft.members) : t.edit.back;
+    const top = `<button class="back" data-act="panel-close">‹ ${escapeHtml(back)}</button>
+      <h2>${escapeHtml(g.title)}</h2><div class="hint">${escapeHtml(g.hint)}</div>`;
+    if (loading) return `${top}<div class="hint">${escapeHtml(failed ? t.failed : t.loading)}</div>`;
+    const current = draft?.members || [];
+    const candidates = this._inOrder(new Set([...this._entries.map((entry) => entry.entity), ...current]));
+    const searchable = candidates.length > 8;
+    const enough = selected.length >= (draft ? 1 : 2);
+    return `${top}
+      ${searchable ? `<input id="group-search" class="field" type="search" value="${escapeHtml(search || "")}"
+        placeholder="${escapeHtml(t.editor.search)}" aria-label="${escapeHtml(t.editor.search)}">` : ""}
+      <div class="found" style="display:flex;flex-direction:column;gap:10px">${this._groupRows()}</div>
+      <button class="panel-save" data-act="group-run" ${enough ? "" : "disabled"}>${escapeHtml(
+        draft ? g.done(selected.length) : g.next(selected.length),
+      )}</button>
+      <button class="back" data-act="panel-close">${escapeHtml(t.copy.cancel)}</button>`;
+  }
+
+  _groupRows() {
+    const t = textsOf(this._hass);
+    const g = t.group;
+    const { draft, selected, search } = this._panel;
+    const current = draft?.members || [];
+    const source = this._groupSource();
+    const candidates = this._inOrder(new Set([...this._entries.map((entry) => entry.entity), ...current]));
+    const words = (search || "").toLowerCase().split(/\s+/).filter(Boolean);
+    const found = candidates.filter((entity) => words.every((word) => `${this._nameOf(entity)} ${entity}`.toLowerCase().includes(word)));
+    // Those chosen stay on top and in sight; of many others only the first, until one searches.
+    const many = candidates.length > 8;
+    const listed = many ? [...selected, ...found.filter((entity) => !selected.includes(entity))] : candidates;
+    const limit = Math.max(LISTED, selected.length);
+    // Bands and runs do not go together.
+    const kind = selected.length ? kindOf(selected[0]) : null;
+    const rows = listed.slice(0, limit).map((entity) => {
+      const on = selected.includes(entity);
+      const program = this._data.programs[entity];
+      const items = program?.items || [];
+      const missing = !this._hass.states[entity];
+      const others = this._membersOf(entity).filter((m) => m !== entity && !current.includes(m) && !selected.includes(m));
+      const lines = items.length ? linesOf(items, t, this._stateName) : t.copy.none;
+      let text = lines;
+      if (missing) text = t.missing;
+      else if (draft && current.includes(entity)) text = on ? lines : g.removed;
+      else if (on && source?.entity === entity) text = g.starts(lines);
+      else if (on && items.length) text = source && sameItems(items, source.items) ? g.same : g.replaced(items.length);
+      if (!missing && others.length) text += ` · ${g.together(this._namesOf(others))}`;
+      const no = !on && (missing || (kind && kindOf(entity) !== kind) || selected.length >= SHARED);
+      return `<button class="target" data-act="group-toggle" data-value="${escapeHtml(entity)}" aria-pressed="${on}" ${no ? "disabled" : ""}>
+        <span class="tick ${on ? "on" : ""}">${on ? "✓" : ""}</span>
+        <span class="title"><span class="name">${escapeHtml(this._nameOf(entity))}</span><span class="times">${escapeHtml(text)}</span></span></button>`;
+    });
+    return rows.join("") + (listed.length > limit ? `<div class="hint">${escapeHtml(t.editor.more)}</div>` : "");
+  }
+
+  // From the choice to the bands: nothing is written until they are saved.
+  _groupRun() {
+    const { draft } = this._panel;
+    const members = this._inOrder(this._panel.selected);
+    this._panel = null;
+    if (draft) {
+      if (sameItems(members, draft.members)) return;
+      draft.members = members;
+      // What is shown stands for them; the saved program stays where it was.
+      draft.entry = this._entries.find((e) => e.entity === members[0]) || draft.entry;
+      this._changed();
+    } else this._startGroup(members);
   }
 
   // ----- Copy -----
@@ -1380,7 +1670,7 @@ class DayBandsCard extends HTMLElement {
     const panel = this._panel;
     const { entry, items } = this._draft;
     const source = this._object(entry);
-    const back = `<button class="back" data-act="panel-close" ${panel.running ? "disabled" : ""}>‹ ${escapeHtml(source.name)}</button>`;
+    const back = `<button class="back" data-act="panel-close" ${panel.running ? "disabled" : ""}>‹ ${escapeHtml(this._draftName())}</button>`;
 
     if (panel.results) {
       const failed = panel.selected.some((e) => panel.results[e] && panel.results[e] !== "ok");
@@ -1393,14 +1683,17 @@ class DayBandsCard extends HTMLElement {
       const order = panel.selected.indexOf(entity);
       const count = this._data.programs[entity].items.length;
       const missing = !this._hass.states[entity];
-      const text = missing ? t.missing : count ? c.replaced(count) : c.none;
+      const others = this._membersOf(entity).filter((m) => m !== entity);
+      const text = missing
+        ? t.missing
+        : [count ? c.replaced(count) : c.none, others.length ? t.group.together(this._namesOf(others)) : ""].filter(Boolean).join(" · ");
       return `<button class="target" data-act="copy-toggle" data-value="${escapeHtml(entity)}" aria-pressed="${order >= 0}" ${missing ? "disabled" : ""}>
         <span class="tick ${order >= 0 ? "on" : ""}">${order < 0 ? "" : panel.sequence ? order + 1 : "✓"}</span>
         <span class="title"><span class="name">${escapeHtml(this._nameOf(entity))}</span><span class="times">${escapeHtml(text)}</span></span></button>`;
     });
 
     const lists = [items, ...panel.selected.map((e) => this._copyItemsFor(e))];
-    const names = [source.name, ...panel.selected.map((e) => this._nameOf(e))];
+    const names = [this._draftName(), ...panel.selected.map((e) => this._nameOf(e))];
     const today = nowIn(this._hass.config.time_zone).day;
     const bars = lists
       .map((list, i) => {
@@ -1434,7 +1727,7 @@ class DayBandsCard extends HTMLElement {
         <div class="choice">${choice("same", c.same, !panel.sequence)}${choice("sequence", c.sequence, panel.sequence)}</div>`
       : "";
     return `${back}<h2>${escapeHtml(c.title)}</h2>
-      <div class="hint">${escapeHtml(c.from(source.name))}: ${escapeHtml(linesOf(items, t, this._stateName))}</div>
+      <div class="hint">${escapeHtml(c.from(this._draftName()))}: ${escapeHtml(linesOf(items, t, this._stateName))}</div>
       <div class="label">${escapeHtml(c.to)}</div>${targets.join("")}
       ${how}
       <div class="panel-box">${bars}${SCALE}
@@ -1539,7 +1832,7 @@ class DayBandsCard extends HTMLElement {
     const { apply } = panel;
     const object = panel.scope === "object" ? this._object(this._draft.entry) : null;
     const busy = apply?.running ? "disabled" : "";
-    const back = `<button class="back" data-act="programs-back" ${busy}>‹ ${escapeHtml(object ? object.name : p.back)}</button>`;
+    const back = `<button class="back" data-act="programs-back" ${busy}>‹ ${escapeHtml(object ? this._draftName() : p.back)}</button>`;
 
     if (apply?.results) {
       const failed = apply.entities.some((e) => apply.results[e] && apply.results[e] !== "ok");
@@ -1569,7 +1862,7 @@ class DayBandsCard extends HTMLElement {
 
     const message = panel.message ? `<div class="hint" role="status">${escapeHtml(panel.message)}</div>` : "";
     const title = `<h2>${escapeHtml(panel.mode === "save" ? p.saveAs : p.loadOne)}</h2>
-      <div class="hint">${escapeHtml(object ? object.name : p.titleCard)}</div>`;
+      <div class="hint">${escapeHtml(object ? this._draftName() : p.titleCard)}</div>`;
     if (panel.mode === "save") {
       return `${back}${title}
         <div class="panel-box"><label class="label" for="program-name">${escapeHtml(p.name)}</label>
@@ -1594,7 +1887,12 @@ class DayBandsCard extends HTMLElement {
 
   _panelAct(act, value) {
     const panel = this._panel;
-    if (act === "copy-toggle") {
+    if (act === "group-toggle") {
+      panel.selected = panel.selected.includes(value)
+        ? panel.selected.filter((e) => e !== value)
+        : [...panel.selected, value];
+    } else if (act === "group-run") this._groupRun();
+    else if (act === "copy-toggle") {
       panel.selected = panel.selected.includes(value)
         ? panel.selected.filter((e) => e !== value)
         : [...panel.selected, value];
@@ -1627,11 +1925,24 @@ class DayBandsCard extends HTMLElement {
       return;
     }
     // Side by side, the card's own menu works also with a panel open.
-    const ofCard = act.endsWith("-card");
+    const ofCard = act.endsWith("-card") || act === "group-new";
     if (ofCard && this._panel?.apply?.running) return;
     if (this._draft) this._draft.auto = false;
     if (this._panel && !ofCard) return this._panelAct(act, value);
     if (act !== "always-off") this._menu = false;
+    if (act === "group-new") {
+      if (this._draft?.dirty && !window.confirm(textsOf(this._hass).edit.discard)) return;
+      this._draft = null;
+      this._panel = { type: "group", draft: null, selected: [], search: "" };
+      this._render();
+      return;
+    }
+    if (act === "group-change") {
+      const loading = Boolean(this._config.open);
+      this._panel = { type: "group", draft: this._draft, selected: [...this._draft.members], search: "", loading };
+      this._render();
+      return loading ? this._readOthers() : undefined;
+    }
     if (act === "copy-open") {
       this._panel = { type: "copy", selected: [], sequence: false, running: false, results: null };
       this._render();
@@ -1648,7 +1959,18 @@ class DayBandsCard extends HTMLElement {
       this._panel = { type: "condition", index, search: "" };
     } else if (act === "back") this._leave();
     else if (act === "save") return this._save();
-    else if (act === "undo") this._load(draft, this._data.programs[draft.entry.entity]);
+    else if (act === "undo") {
+      // A group not saved yet: there is nothing to go back to.
+      if (draft.fresh) {
+        this._draft = null;
+        // Opened by the calendar there is no list: back to what is saved.
+        if (this._config.open) return this._open(draft.members[0]);
+      }
+      else {
+        draft.entry = this._entries.find((e) => e.entity === draft.anchor) || draft.entry;
+        this._load(draft, this._data.programs[draft.anchor]);
+      }
+    }
     else if (act === "open") {
       draft.open = draft.open === index ? null : index;
       draft.showModes = false;
@@ -1681,6 +2003,11 @@ class DayBandsCard extends HTMLElement {
     if (input.id === "condition-search") {
       this._panel.search = input.value;
       this.shadowRoot.querySelector(".found").innerHTML = this._conditionList();
+      return;
+    }
+    if (input.id === "group-search") {
+      this._panel.search = input.value;
+      this.shadowRoot.querySelector(".found").innerHTML = this._groupRows();
       return;
     }
     if (input.id === "program-name") {
@@ -1734,8 +2061,8 @@ class DayBandsCard extends HTMLElement {
       return;
     } else {
       // With room for two, the second is never left empty.
-      if (this._wide && !this._draft) {
-        const first = this._entries.find((e) => !(this._hideIdle && this._isIdle(e)) && this._data.programs[e.entity]);
+      if (this._wide && !this._draft && !this._panel) {
+        const first = this._rows.find((e) => !(this._hideIdle && this._isIdle(e)) && this._data.programs[e.entity]);
         this._draft = this._draftOf((first || this._entries[0]).entity);
         if (this._draft) this._draft.auto = true;
       }
@@ -1749,9 +2076,12 @@ class DayBandsCard extends HTMLElement {
               .join("")}</div>
             <div class="hint">${escapeHtml(day === now.day ? t.today(t.days[day]) : t.program(t.days[day]))}</div>`
           : `<div class="hint">${escapeHtml(t.weekHint)}</div>`;
-      const shown = this._entries.filter((entry) => !(this._hideIdle && this._isIdle(entry)));
+      const shown = this._rows.filter((entry) => !(this._hideIdle && this._isIdle(entry)));
       const list = shown.map((entry) => this._objectHtml(entry, day, now)).join("");
-      body = `${picker}${list || `<div class="hint">${escapeHtml(t.allIdle)}</div>`}`;
+      const several = this._canEdit && this._entries.length > 1
+        ? `<button class="add-group" data-act="group-new">${escapeHtml(t.group.add)}</button>`
+        : "";
+      body = `${picker}${list || `<div class="hint">${escapeHtml(t.allIdle)}</div>`}${several}`;
     }
     const views = showSwitch
       ? `<div class="switch">${["day", "week"]
@@ -1768,7 +2098,7 @@ class DayBandsCard extends HTMLElement {
         : "";
     const list = `${title || eye || dots ? `<header>${title ? `<h1>${escapeHtml(title)}</h1>` : ""}${eye}${dots}</header>` : ""}
       ${sheet}${views}${body}`;
-    const two = this._wide && this._data && !this._error && this._draft;
+    const two = this._wide && this._data && !this._error && (this._draft || this._panel);
     this.shadowRoot.innerHTML = `<style>${STYLE}</style>${
       two ? `<ha-card class="wide"><div>${list}</div><div>${this._sideHtml()}</div></ha-card>` : `<ha-card>${list}</ha-card>`
     }`;
@@ -1776,7 +2106,7 @@ class DayBandsCard extends HTMLElement {
 
   // The open object, or what was asked from it.
   _sideHtml() {
-    const panels = { copy: () => this._copyHtml(), programs: () => this._programsHtml(), condition: () => this._conditionHtml() };
+    const panels = { group: () => this._groupHtml(), copy: () => this._copyHtml(), programs: () => this._programsHtml(), condition: () => this._conditionHtml() };
     return this._panel ? panels[this._panel.type]() : this._detailHtml();
   }
 

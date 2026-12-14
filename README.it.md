@@ -28,6 +28,9 @@ settimanale** degli oggetti e un **calendario** per quello che succede giorno pe
 - **Solo accendi** o **solo spegni**: un momento solo, senza niente da annullare dopo.
 - **Solo se**: una fascia parte solo se un sensore o un interruttore è acceso, o spento.
 - **Calendario**: eventi di una volta, anche **per più oggetti insieme**, "salta questa volta" e chi altro può aggiungerne.
+  Gli amministratori da lì creano, cambiano ed eliminano anche le fasce settimanali.
+- **Le stesse fasce per più oggetti**: scegli gli oggetti, le definisci una volta e li vedi su una riga sola. Si fa dalla
+  card settimanale o dal calendario, e la composizione del gruppo si cambia quando vuoi.
 - **Copia** su altri oggetti, agli stessi orari o in sequenza, e **programmi salvati**.
 - Sugli schermi grandi le due card si dispongono **affiancate**.
 - Leggero: nessun controllo a intervalli, un solo timer per il prossimo evento.
@@ -94,9 +97,18 @@ saltato e si può annullare.
 ### Uno script alle 23 nelle sere lavorative
 Aggiungi `script.buonanotte` alla card, **+ Aggiungi**, ora 23:00, giorni da lunedì a giovedì e domenica.
 
+### Le luci del giardino, tutte uguali
+Sotto l'elenco della card settimanale **+ Fasce per più oggetti** → spunta *Faretti*, *Vialetto* e *Portico* →
+**Avanti** → dal **Tramonto** per 240 minuti → **Salva**. Nell'elenco sono una riga sola: cambi l'orario una volta e
+vale per tutte e tre.
+
+### Una fascia settimanale che non serve più
+Nel calendario tocca uno dei suoi giorni → **Elimina dal programma settimanale** (amministratori). Sparisce da tutte
+le settimane; per saltare un giorno solo c'è **Salta questa volta**.
+
 ### Tutto spento la sera
 Aggiungi le luci alla card, scegline una, **+ Aggiungi**, **Solo spegni**, ore 23:30, tutti i giorni. Spegne anche
-quello che era stato acceso a mano. Con **Copia su altri oggetti** lo dai alle altre.
+quello che era stato acceso a mano. Con **+ Fasce per più oggetti** lo fai una volta per tutte le luci.
 
 ### Un tablet a parete
 Un calendario che mostra solo il giardino, senza pulsanti:
@@ -124,6 +136,28 @@ entities:
 - In **⋯**: *Alla fine spegni comunque*, copia su altri oggetti (stessi orari, o uno dopo l'altro), programmi salvati
   di un oggetto o di tutta la card.
 - Tutti vedono i programmi; **solo gli amministratori** li cambiano.
+
+### Le stesse fasce per più oggetti
+
+<p>
+  <img src="https://raw.githubusercontent.com/giannisigalotti/ha-daybands/main/docs/images/group-pick-it.png" width="260" alt="Scelta degli oggetti">
+  <img src="https://raw.githubusercontent.com/giannisigalotti/ha-daybands/main/docs/images/group-edit-it.png" width="260" alt="Le fasce del gruppo">
+  <img src="https://raw.githubusercontent.com/giannisigalotti/ha-daybands/main/docs/images/group-it.png" width="260" alt="Il gruppo nell'elenco">
+</p>
+
+Sotto l'elenco, **+ Fasce per più oggetti**: spunta gli oggetti (almeno due, al massimo 20), poi **Avanti**, imposta le
+fasce e **Salva**. Nell'elenco diventano una riga sola, con tutti i nomi e un'unica barra.
+
+- **Quello che cambi vale per tutti**: fasce, sospensione e *Alla fine spegni comunque*.
+- **Fasce di partenza**: quelle del primo oggetto spuntato che ne ha. Quelle degli altri vengono sostituite, e la
+  card lo dice prima di salvare.
+- **Cambiare il gruppo**: aprilo e tocca **Cambia oggetti**. Chi aggiungi prende le fasce del gruppo; chi togli ne
+  tiene una copia e torna su una riga sua. Con un solo oggetto il gruppo si scioglie.
+- **Chi può stare insieme**: luci, interruttori, ventole, helper e valvole tra loro; script e scene tra loro.
+- **Dal calendario**: **Nuovo evento → Ogni settimana**, spunta più oggetti e **Avanti**. Nel calendario il gruppo è una
+  riga sola: *Salta questa volta* ed *Elimina dal programma settimanale* valgono per tutti.
+- **Copia su altri oggetti** copiando su uno che sta in un gruppo lo stacca dal gruppo.
+- Accensioni e spegnimenti restano di ciascuno: se ne spegni uno a mano, gli altri non cambiano.
 
 Il programma è dell'**oggetto**, non della card: due card che mostrano lo stesso oggetto vedono le stesse fasce.
 Copia e programmi salvati portano le fasce, non la sospensione né *Alla fine spegni comunque*.
@@ -155,11 +189,13 @@ Ogni oggetto è il suo entity ID, oppure `entity` con `name`, `icon` e `color`.
   già spuntati restano in cima.
 - **Più oggetti in un evento**: spuntane fino a 20. Inizio, durata, nota e "Solo se" valgono per tutti. Script e
   scene, che non hanno durata, si scelgono solo tra loro. Chi non è amministratore deve essere abilitato su ciascuno,
-  e conta il limite più basso. Per oggetti che vanno sempre insieme va bene anche un gruppo di luci o interruttori di
-  Home Assistant.
+  e conta il limite più basso.
 - **Salta questa volta** toglie una sola ripetizione, o un evento. Lo possono fare tutti, si vede chi l'ha fatto e si
   può annullare. Se è in corso, l'oggetto si spegne, se l'aveva acceso Day Bands.
-- **Ogni settimana** (amministratori): aggiungendo, apre il programma settimanale dell'oggetto.
+- **Ogni settimana** (amministratori): aggiungendo, apre il programma settimanale dell'oggetto scelto, oppure, con più
+  oggetti spuntati, **Avanti** per dare a tutti le stesse fasce. In un gruppo c'è anche **Cambia oggetti**.
+- **Fasce settimanali** (amministratori): toccandone una puoi aprire il programma o **eliminarla dal programma
+  settimanale**, per tutte le settimane e, se è di un gruppo, per tutti i suoi oggetti.
 - **Chi può aggiungere** (⋯, amministratori): gli oggetti su cui anche gli altri utenti possono creare eventi di una
   volta, e la durata massima. Ognuno modifica ed elimina i propri. I programmi settimanali restano
   dell'amministratore. I permessi li controlla l'integrazione, non la card.

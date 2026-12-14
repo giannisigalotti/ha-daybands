@@ -31,7 +31,7 @@ const TEXTS = {
     until: "until",
     newTitle: "New event",
     repeat: "Repeat",
-    repeatHint: "Choose the object: its weekly schedule opens.",
+    repeatHint: "Choose one or more objects, then open their weekly schedule.",
     editTitle: "Change the event",
     what: "What",
     several: "You can choose more than one.",
@@ -57,6 +57,8 @@ const TEXTS = {
     weekly: "every week",
     addedBy: (name) => `added by ${name}`,
     confirmRemove: "Delete this event?",
+    drop: "Delete from the weekly schedule",
+    confirmDrop: (what, names) => `Delete "${what}" of ${names}?\nIt goes for every week, on all its days, not only on this date.`,
     monthHint: "Dots: weekly schedules. Circle: one-off events.",
     more: "More",
     permissions: "Who may add",
@@ -115,7 +117,7 @@ const TEXTS = {
     until: "fino alle",
     newTitle: "Nuovo evento",
     repeat: "Ripeti",
-    repeatHint: "Scegli l'oggetto: si apre il suo programma settimanale.",
+    repeatHint: "Scegli uno o più oggetti, poi apri il loro programma settimanale.",
     editTitle: "Modifica l'evento",
     what: "Cosa",
     several: "Puoi sceglierne più di uno.",
@@ -141,6 +143,8 @@ const TEXTS = {
     weekly: "ogni settimana",
     addedBy: (name) => `aggiunto da ${name}`,
     confirmRemove: "Eliminare questo evento?",
+    drop: "Elimina dal programma settimanale",
+    confirmDrop: (what, names) => `Eliminare "${what}" di ${names}?\nSparisce da tutte le settimane, in tutti i suoi giorni, non solo da questa data.`,
     monthHint: "Puntini: programmi settimanali. Cerchio: eventi di una volta.",
     more: "Altro",
     permissions: "Chi può aggiungere",
@@ -255,7 +259,7 @@ const define = (shared) => {
   // What this user may do with an occurrence. The engine checks it again.
   const actionsFor = (occurrence, user, now = Date.now()) => {
     const weekly = !occurrence.event_id;
-    const program = weekly && user.admin ? ["program"] : [];
+    const program = weekly && user.admin ? ["program", "drop"] : [];
     const mine = !weekly && (user.admin || occurrence.event.user_id === user.id);
     // Once it is over, a one-off event can still be cleared away before midnight.
     if (isOver(occurrence, now)) return [...(mine ? ["delete"] : []), ...program];
@@ -263,13 +267,19 @@ const define = (shared) => {
     return [...skip, ...(mine ? ["edit", "delete"] : []), ...program];
   };
 
-  // An event on more objects comes once for each: here it is one, shown by the
-  // first whose schedule is not suspended.
+  // What goes together: the same event on more objects, or the same moment of a
+  // weekly program they share.
+  const togetherId = (occurrence) => {
+    if (occurrence.event?.group) return `${occurrence.event.group}@${occurrence.start}`;
+    return occurrence.group ? `${occurrence.group}@${occurrence.key}` : null;
+  };
+
+  // It comes once for each object: here it is one, shown by the first whose
+  // schedule is not suspended.
   const oneEach = (occurrences) => {
     const rows = new Map();
     for (const occurrence of occurrences) {
-      const group = occurrence.event?.group;
-      const id = group ? `${group}@${occurrence.start}` : occurrence;
+      const id = togetherId(occurrence) || occurrence;
       if (!rows.has(id) || (rows.get(id).suspended && !occurrence.suspended)) rows.set(id, occurrence);
     }
     return [...rows.values()];
@@ -485,12 +495,21 @@ const define = (shared) => {
     // With room, the weekly schedule of the object stays beside the choice of it.
     get _inline() {
       const page = this._page;
-      return Boolean(this._wide && page?.type === "form" && page.weekly && page.entities.length === 1);
+      // Of one object at once; of several when the choice is made.
+      return Boolean(this._wide && page?.type === "form" && page.weekly && (page.entities.length === 1 || (page.go && page.entities.length)));
     }
 
-    _weeklyCard(entity) {
+    // Of one object, or the one program that several are to share.
+    _weeklyCard(entities) {
       const card = document.createElement("daybands-card");
-      card.setConfig({ entities: [this._entry(entity) || entity], open: entity, show_view_switch: false });
+      // All that could be chosen go along, for who changes the objects from there.
+      const all = [...new Set([...entities, ...this._choices("")])];
+      card.setConfig({
+        entities: all.map((entity) => this._entry(entity) || entity),
+        open: entities[0],
+        show_view_switch: false,
+        ...(entities.length > 1 ? { group: entities } : {}),
+      });
       card.hass = this._hass;
       return card;
     }
@@ -521,8 +540,8 @@ const define = (shared) => {
 
     // The occurrences of the same event on its other objects, this one included.
     _together(occurrence) {
-      const group = occurrence.event?.group;
-      return group ? this._all.filter((o) => o.event?.group === group && o.start === occurrence.start) : [occurrence];
+      const id = togetherId(occurrence);
+      return id ? this._all.filter((o) => togetherId(o) === id) : [occurrence];
     }
 
     _occurrenceHtml(occurrence, date, clickable = true) {
@@ -670,9 +689,9 @@ const define = (shared) => {
       if (isOver(occurrence, now)) hints.push(t.over);
       else if (running && actions.includes("skip")) hints.push(t.running);
       else if (actions.includes("skip")) hints.push(t.skipHint);
-      const labels = { skip: t.skip, unskip: t.unskip, edit: t.edit, delete: t.remove, program: t.program };
+      const labels = { skip: t.skip, unskip: t.unskip, edit: t.edit, delete: t.remove, program: t.program, drop: t.drop };
       const menu = actions
-        .map((act) => `<button data-act="${act}" class="${act === "delete" ? "remove" : ""}" ${this._page.busy ? "disabled" : ""}>${escapeHtml(labels[act])}</button>`)
+        .map((act) => `<button data-act="${act}" class="${act === "delete" || act === "drop" ? "remove" : ""}" ${this._page.busy ? "disabled" : ""}>${escapeHtml(labels[act])}</button>`)
         .join("");
       const members = this._together(occurrence);
       const all = members.length > 2 ? `<div class="hint">${escapeHtml(members.map((o) => this._stateName(o.entity_id)).join(", "))}</div>` : "";
@@ -861,7 +880,7 @@ const define = (shared) => {
               .map(([value, label, on]) => `<button data-act="repeat" data-value="${value}" aria-pressed="${Boolean(on)}">${escapeHtml(capital(label))}</button>`)
               .join("")}</div>`;
       return `<div class="label">${escapeHtml(t.what)}</div>
-        ${page.weekly || page.event_id ? "" : `<div class="hint">${escapeHtml(t.several)}</div>`}
+        ${page.event_id ? "" : `<div class="hint">${escapeHtml(t.several)}</div>`}
         ${searchable ? `<input id="choice-search" class="field" type="search" value="${escapeHtml(page.search)}" placeholder="${escapeHtml(t.search)}" aria-label="${escapeHtml(t.search)}">` : ""}
         ${this._typesHtml(page)}
         <div class="list choices">${this._choiceList()}</div>
@@ -871,7 +890,12 @@ const define = (shared) => {
     _whenHtml(page) {
       const t = textsFor(this._hass);
       const base = textsOf(this._hass);
-      if (page.weekly) return this._inline ? `<div class="weekly"></div>` : `<div class="hint">${escapeHtml(t.repeatHint)}</div>`;
+      if (page.weekly) {
+        if (this._inline) return `<div class="weekly"></div>`;
+        const chosen = page.entities.length;
+        if (!chosen) return `<div class="hint">${escapeHtml(t.repeatHint)}</div>`;
+        return `<button class="panel-save" data-act="weekly-open">${escapeHtml(chosen > 1 ? base.group.next(chosen) : t.program)}</button>`;
+      }
       const today = this._today;
       const language = this._hass.locale?.language || "en";
       const tomorrow = addDays(today, 1);
@@ -988,11 +1012,16 @@ const define = (shared) => {
 
     // ----- The weekly schedule of one object, in its own card -----
 
-    _showProgram(entity) {
+    _showProgram(entities) {
       this._page = { type: "program" };
       this.shadowRoot.innerHTML = `<style>${STYLE}${EXTRA}</style><div class="page">${this._backButton()}<div></div></div>`;
-      this._child = this._weeklyCard(entity);
+      this._child = this._weeklyCard(entities);
       this.shadowRoot.lastElementChild.lastElementChild.append(this._child);
+    }
+
+    // Another choice closes the schedule beside it: not with changes unsaved.
+    _mayLeaveWeekly() {
+      return !this._child?._draft?.dirty || window.confirm(textsOf(this._hass).edit.discard);
     }
 
     // ----- Actions -----
@@ -1039,18 +1068,27 @@ const define = (shared) => {
         const { entity_id: entity, key } = this._find(page.id);
         return this._call({ type: "daybands/skip", entity_id: entity, key, skipped: act === "skip" }, page);
       } else if (act === "edit") this._page = this._editForm(this._find(page.id));
-      else if (act === "delete") {
+      else if (act === "drop") {
+        const occurrence = this._find(page.id);
+        const names = this._together(occurrence).map((o) => this._look(o.entity_id).name).join(", ");
+        const what = whenText(occurrence, this._hass.config.time_zone, textsFor(this._hass), null, textsOf(this._hass).action.switches);
+        if (!window.confirm(textsFor(this._hass).confirmDrop(what, names))) return;
+        return this._call({ type: "daybands/item_delete", entity_id: occurrence.entity_id, key: occurrence.key });
+      } else if (act === "delete") {
         if (!window.confirm(textsFor(this._hass).confirmRemove)) return;
         return this._call({ type: "daybands/event_delete", event_id: this._find(page.id).event_id });
-      } else if (act === "program") return this._showProgram(this._find(page.id).entity_id);
+      } else if (act === "program") return this._showProgram([this._find(page.id).entity_id]);
       else if (act === "repeat") {
+        if (!this._mayLeaveWeekly()) return;
         page.weekly = value === "weekly";
-        if (page.weekly && page.entities.length > 1) page.entities = [];
-        if (page.weekly && page.entities.length && !this._wide) return this._showProgram(page.entities[0]);
+        page.go = false;
       } else if (act === "entity") {
-        if (page.weekly && !this._wide) return this._showProgram(value);
-        if (page.weekly) page.entities = [value];
-        else this._pick(page, value);
+        if (page.weekly && !this._mayLeaveWeekly()) return;
+        page.go = false;
+        this._pick(page, value);
+      } else if (act === "weekly-open") {
+        if (!this._wide) return this._showProgram(page.entities);
+        page.go = true;
       } else if (act === "date") {
         page.date = value;
         page.other = false;
@@ -1161,9 +1199,9 @@ const define = (shared) => {
       const slot = this.shadowRoot.querySelector(".weekly");
       if (!slot) this._child = null;
       else {
-        const [entity] = page.entities;
-        if (this._childEntity !== entity || !this._child) this._child = this._weeklyCard(entity);
-        this._childEntity = entity;
+        const chosen = page.entities.join();
+        if (this._childEntity !== chosen || !this._child) this._child = this._weeklyCard(page.entities);
+        this._childEntity = chosen;
         slot.append(this._child);
       }
     }

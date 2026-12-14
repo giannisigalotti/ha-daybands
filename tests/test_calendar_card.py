@@ -50,6 +50,8 @@ setImmediate(() => {
     rows: oneEach([
       { entity_id: "a", start: "1", suspended: true, event: { group: "g" } }, { entity_id: "b", start: "1", event: { group: "g" } },
       { entity_id: "c", start: "1", event: {} }, { entity_id: "d", start: "1", event: null }, { entity_id: "a", start: "2", event: { group: "g" } },
+      { entity_id: "e", start: "3", key: "k", event: null, group: "w" }, { entity_id: "f", start: "3", key: "k", event: null, group: "w" },
+      { entity_id: "e", start: "3", key: "j", event: null, group: "w" },
     ]).map((o) => o.entity_id),
     same: JSON.stringify(Object.keys(TEXTS.en)) === JSON.stringify(Object.keys(TEXTS.it)),
   }));
@@ -94,15 +96,15 @@ def test_logic() -> None:
     ]
     assert out["actions"] == [
         ["skip"],
-        ["skip", "program"],
+        ["skip", "program", "drop"],
         ["skip", "edit", "delete"],
         ["skip"],
         ["skip", "edit", "delete"],
         ["unskip"],
-        ["program"],
+        ["program", "drop"],
         ["delete"],
         [],
-        ["program"],
+        ["program", "drop"],
     ]
-    assert out["rows"] == ["b", "c", "d", "a"]
+    assert out["rows"] == ["b", "c", "d", "a", "e", "e"]
     assert out["same"]

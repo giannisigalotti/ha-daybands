@@ -266,6 +266,29 @@ def occurrences_between(
                 yield occurrence
 
 
+def items_without(
+    hass: HomeAssistant, program: dict[str, Any], key: str
+) -> list[dict[str, Any]] | None:
+    """Items of a weekly program without the one an occurrence comes from.
+
+    None if no item gives an occurrence with this key.
+    """
+    try:
+        day = date.fromisoformat(key.rpartition("@")[2])
+    except ValueError:
+        return None
+    kept = [
+        item
+        for item in program["items"]
+        if not (
+            item["days"][day.weekday()]
+            and (occurrence := _occurrence(hass, item, day))
+            and occurrence.key == key
+        )
+    ]
+    return None if len(kept) == len(program["items"]) else kept
+
+
 def event_occurrence(
     hass: HomeAssistant, event_id: str, event: dict[str, Any]
 ) -> Occurrence | None:

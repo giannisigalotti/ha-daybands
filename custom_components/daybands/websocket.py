@@ -12,7 +12,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
-from .const import DOMAIN, MAX_DAYS_AHEAD
+from .const import DOMAIN, MAX_DAYS_AHEAD, MAX_GROUP
 from .engine import Engine, Refused, User
 from .presets import PresetError
 from .schedule import validate_program, week_sun_times
@@ -23,6 +23,7 @@ WS_AGENDA = f"{DOMAIN}/agenda"
 WS_EVENT_SAVE = f"{DOMAIN}/event_save"
 WS_EVENT_DELETE = f"{DOMAIN}/event_delete"
 WS_SKIP = f"{DOMAIN}/skip"
+WS_ITEM_DELETE = f"{DOMAIN}/item_delete"
 WS_ALLOWED_SAVE = f"{DOMAIN}/allowed_save"
 WS_PRESETS = f"{DOMAIN}/presets"
 WS_PRESET_SAVE = f"{DOMAIN}/preset_save"
@@ -42,6 +43,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_event_save)
     websocket_api.async_register_command(hass, ws_event_delete)
     websocket_api.async_register_command(hass, ws_skip)
+    websocket_api.async_register_command(hass, ws_item_delete)
     websocket_api.async_register_command(hass, ws_allowed_save)
     websocket_api.async_register_command(hass, ws_presets)
     websocket_api.async_register_command(hass, ws_preset_save)
@@ -75,11 +77,15 @@ def ws_subscribe(
 
     @callback
     def send() -> None:
+        # Also of those who share a program with one that was asked for.
+        listed = dict.fromkeys(
+            member for e in msg["entities"] for member in engine.members(e)
+        )
         connection.send_message(
             websocket_api.event_message(
                 msg["id"],
                 {
-                    "programs": {e: engine.describe(e) for e in msg["entities"]},
+                    "programs": {e: engine.describe(e) for e in listed},
                     "sun": week_sun_times(hass, dt_util.now().date()),
                 },
             )
@@ -96,6 +102,9 @@ def ws_subscribe(
         vol.Required("entity_id"): cv.entity_id,
         vol.Required("program"): dict,
         vol.Required("revision"): str,
+        vol.Optional("entities"): vol.All(
+            [cv.entity_id], vol.Length(min=1, max=MAX_GROUP)
+        ),
     }
 )
 @websocket_api.require_admin
@@ -118,7 +127,7 @@ async def ws_save(
     if program == {"enabled": True, "always_off": False, "items": []}:
         program = None
     try:
-        await engine.async_set_program(entity_id, program)
+        await engine.async_set_program(entity_id, program, msg.get("entities"))
     except vol.Invalid as err:
         connection.send_error(msg["id"], "invalid", str(err))
         return
@@ -251,6 +260,31 @@ async def ws_skip(
         msg,
         lambda engine, user: engine.async_skip(
             msg["entity_id"], msg["key"], msg["skipped"], user
+        ),
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_ITEM_DELETE,
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("key"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_item_delete(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete an item of a weekly program, chosen by one of its occurrences."""
+    await _change(
+        hass,
+        connection,
+        msg,
+        lambda engine, user: engine.async_delete_item(
+            msg["entity_id"], msg["key"], user
         ),
     )
 

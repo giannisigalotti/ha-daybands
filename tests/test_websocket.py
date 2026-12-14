@@ -226,3 +226,32 @@ async def test_agenda_for_everybody(
     )
     agenda = (await reader.receive_json())["event"]
     assert agenda["occurrences"][0]["skipped_by"]
+
+
+async def test_shared_program(hass: HomeAssistant, hass_ws_client) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    engine = result["result"].runtime_data
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+
+    await client.send_json_auto_id(
+        {
+            "type": "daybands/save",
+            "entity_id": "light.a",
+            "entities": ["light.a", "light.b"],
+            "program": {"enabled": True, "items": [band("09:00", 30)]},
+            "revision": engine.revision("light.a"),
+        }
+    )
+    assert (await client.receive_json())["result"]["members"] == ["light.a", "light.b"]
+
+    # Who shares it comes along, also when not asked for.
+    await client.send_json_auto_id(
+        {"type": "daybands/subscribe", "entities": ["light.b"]}
+    )
+    assert (await client.receive_json())["success"]
+    programs = (await client.receive_json())["event"]["programs"]
+    assert set(programs) == {"light.a", "light.b"}

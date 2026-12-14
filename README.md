@@ -28,6 +28,9 @@ Home Assistant does the switching, so it has to be on.
 - **Only on** or **only off**: one moment, with nothing undone later.
 - **Only if**: a band starts only if a sensor or a switch is on, or off.
 - **Calendar**: one-off events, also **for more objects at once**, "skip this time", and who else may add them.
+  From there administrators also create, change and delete weekly bands.
+- **The same bands for several objects**: choose them, set the bands once and see them as one row. From the weekly
+  card or from the calendar, and the group can be changed at any time.
 - **Copy** to other objects, with the same times or in sequence, and **saved programs**.
 - Both cards go **side by side** on large screens.
 - Light: no polling, a single timer for the next event.
@@ -93,9 +96,17 @@ and it can be undone.
 ### A script at 23:00 on weeknights
 Add `script.good_night` to the card, **+ Add**, time 23:00, days Monday to Thursday and Sunday.
 
+### All the garden lights alike
+Under the list of the weekly card **+ Bands for several objects** → tick *Spots*, *Path* and *Porch* → **Next** →
+from **Sunset** for 240 minutes → **Save**. In the list they are one row: change the time once, for all three.
+
+### A weekly band you no longer need
+In the calendar tap one of its days → **Delete from the weekly schedule** (administrators). It goes for every week; to
+leave out a single day there is **Skip this time**.
+
 ### Everything off at night
 Add the lights to the card, choose one, **+ Add**, **Only off**, time 23:30, every day. It switches off also what was
-switched on by hand. Use **Copy to other objects** for the rest.
+switched on by hand. With **+ Bands for several objects** you set it once for all the lights.
 
 ### A wall tablet
 A calendar that only shows the garden, without buttons:
@@ -122,6 +133,28 @@ entities:
 - In **⋯**: *Switch off at the end anyway*, copy to other objects (same times, or each one after the other), saved
   programs for one object or for the whole card.
 - Everyone sees the schedules; **only administrators** change them.
+
+### The same bands for several objects
+
+<p>
+  <img src="https://raw.githubusercontent.com/giannisigalotti/ha-daybands/main/docs/images/group-pick-en.png" width="260" alt="Choosing the objects">
+  <img src="https://raw.githubusercontent.com/giannisigalotti/ha-daybands/main/docs/images/group-edit-en.png" width="260" alt="The bands of the group">
+  <img src="https://raw.githubusercontent.com/giannisigalotti/ha-daybands/main/docs/images/group-en.png" width="260" alt="The group in the list">
+</p>
+
+Under the list, **+ Bands for several objects**: tick the objects (at least two, at most 20), then **Next**, set the
+bands and **Save**. In the list they become one row, with all the names and a single bar.
+
+- **What you change holds for all of them**: bands, suspension and *Switch off at the end anyway*.
+- **Bands to start from**: those of the first ticked object that has some. Those of the others are replaced, and the
+  card says so before saving.
+- **Changing the group**: open it and tap **Change objects**. Who you add takes the bands of the group; who you take
+  out keeps a copy and gets its own row again. With one object left there is no group any more.
+- **What may go together**: lights, switches, fans, helpers and valves; scripts and scenes.
+- **From the calendar**: **New event → Every week**, tick several objects and **Next**. In the calendar the group is one
+  row: *Skip this time* and *Delete from the weekly schedule* hold for all of them.
+- **Copy to other objects** onto one that is in a group takes it out of the group.
+- Each one is still switched on its own: switching one off by hand leaves the others as they are.
 
 A schedule belongs to the **object**, not to the card: two cards showing the same object see the same bands.
 Copy and saved programs carry the bands, not the suspension nor *Switch off at the end anyway*.
@@ -157,7 +190,10 @@ Each object is its entity ID, or `entity` with `name`, `icon` and `color`.
   group works too.
 - **Skip this time** leaves out a single repetition, or an event. Everybody may do it, it shows who did, and it can be
   undone. If it is running, the object is switched off, if Day Bands had switched it on.
-- **Every week** (administrators): when adding, opens the weekly schedule of the object.
+- **Every week** (administrators): when adding, opens the weekly schedule of the chosen object or, with several ticked,
+  **Next** gives all of them the same bands. A group also has **Change objects** there.
+- **Weekly bands** (administrators): tap one to open its schedule or to **delete it from the weekly schedule**, for
+  every week and, for a group, for all its objects.
 - **Who may add** (⋯, administrators): the objects on which other users may create one-off events too, and the longest
   duration. Everybody changes and deletes their own. Weekly schedules stay with the administrator. Permissions are
   checked by the integration, not by the card.

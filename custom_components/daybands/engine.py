@@ -7,6 +7,7 @@ happen, and state changes are followed only for the entities it is waiting on.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterator
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
@@ -52,6 +53,7 @@ from .presets import Presets
 from .schedule import (
     Occurrence,
     event_occurrence,
+    items_without,
     occurrences,
     occurrences_between,
     validate_event,
@@ -171,6 +173,12 @@ class Engine:
 
         return remove
 
+    def members(self, entity_id: str) -> list[str]:
+        """Return who shares the weekly program of an entity, itself included."""
+        if not (group := (self.programs.get(entity_id) or {}).get("group")):
+            return [entity_id]
+        return [e for e, p in self.programs.items() if p.get("group") == group]
+
     def describe(self, entity_id: str) -> dict[str, Any]:
         """Program of an entity and what is happening to it."""
         program = self.programs.get(entity_id) or {
@@ -199,8 +207,10 @@ class Engine:
                 o.start for o in self._occurrences(entity_id, now) if o.start > now
             ]
             resumes = min(starts).isoformat() if starts else None
+        members = self.members(entity_id)
         return {
             **program,
+            **({"members": members} if len(members) > 1 else {}),
             "status": status,
             "resumes": resumes,
             "skipped": skipped,
@@ -210,6 +220,9 @@ class Engine:
     def revision(self, entity_id: str) -> str:
         """Fingerprint of a saved program, to notice changes made elsewhere."""
         program = json.dumps(self.programs.get(entity_id), sort_keys=True)
+        # Who shares it is part of it: a member less is a change too.
+        if len(members := self.members(entity_id)) > 1:
+            program += ",".join(sorted(members))
         return hashlib.sha256(program.encode()).hexdigest()[:12]
 
     async def async_load(self) -> None:
@@ -246,15 +259,49 @@ class Engine:
         self._watch(set())
 
     async def async_set_program(
-        self, entity_id: str, program: dict[str, Any] | None
+        self,
+        entity_id: str,
+        program: dict[str, Any] | None,
+        entities: list[str] | None = None,
     ) -> None:
-        """Save, change or (with None) delete the program of an entity."""
+        """Save, change or (with None) delete the program of an entity.
+
+        A program may be shared: `entities` says by whom from now on, and left
+        out it stays with those who share it already. Who leaves keeps a copy.
+        """
+        previous = self.members(entity_id)
+        if entities is None:
+            entities = previous
+        if not 0 < len(entities) <= MAX_GROUP or len(set(entities)) != len(entities):
+            raise vol.Invalid("a list of different entities is needed")
         if program is None:
-            self.programs.pop(entity_id, None)
+            for member in entities:
+                self.programs.pop(member, None)
         else:
-            program = validate_program(entity_id, program)
-            self.programs[entity_id] = program
-        await self._async_changed(entity_id)
+            checked = {e: validate_program(e, program) for e in entities}
+            if len({split_entity_id(e)[0] in RUN_DOMAINS for e in entities}) > 1:
+                raise vol.Invalid("bands and runs cannot share a program")
+            if len(entities) > 1:
+                group = (self.programs.get(entity_id) or {}).get("group")
+                group = group or uuid.uuid4().hex[:12]
+                for new in checked.values():
+                    new["group"] = group
+                for member in previous:
+                    if member not in checked and member in self.programs:
+                        self.programs[member].pop("group", None)
+            elif len(previous) > 1:
+                for member in previous:
+                    self.programs[member].pop("group", None)
+            self.programs.update(checked)
+        self._drop_lonely_groups()
+        await self._async_changed(*entities)
+
+    def _drop_lonely_groups(self) -> None:
+        """Undo the sharing of a program that only one entity has."""
+        counts = Counter(p.get("group") for p in self.programs.values())
+        for program in self.programs.values():
+            if counts[program.get("group")] == 1:
+                program.pop("group", None)
 
     async def _async_changed(self, *entity_ids: str) -> None:
         """Apply a change of what is scheduled for some entities."""
@@ -401,6 +448,26 @@ class Engine:
         members = self._members(event_id)
         await self._async_changed(*{self.events.pop(i)["entity_id"] for i in members})
 
+    async def async_delete_item(self, entity_id: str, key: str, user: User) -> None:
+        """Take out of a weekly program the item of an occurrence, for every week.
+
+        Of a shared program it goes for all who share it.
+        """
+        if not user.admin:
+            raise Refused("unauthorized")
+        program = self.programs.get(entity_id)
+        if not program or (items := items_without(self.hass, program, key)) is None:
+            raise Refused("not_found")
+        changed = {
+            "enabled": program["enabled"],
+            "always_off": program["always_off"],
+            "items": items,
+        }
+        # A program with nothing in it is not worth keeping.
+        if changed == {"enabled": True, "always_off": False, "items": []}:
+            changed = None
+        await self.async_set_program(entity_id, changed)
+
     async def async_skip(
         self, entity_id: str, key: str, skipped: bool, user: User
     ) -> None:
@@ -411,7 +478,14 @@ class Engine:
         now = dt_util.utcnow()
         found = next((o for o in self._agenda_of(entity_id, now) if o.key == key), None)
         together = [(entity_id, key, found)]
-        if found and found.event_id:
+        if found and not found.event_id:
+            # A shared weekly program: left out for all who share it.
+            together = [
+                (member, key, found)
+                for member in self.members(entity_id)
+                if any(o.key == key for o in self._agenda_of(member, now))
+            ]
+        elif found:
             together = []
             for member in self._members(found.event_id):
                 event = self.events[member]
@@ -482,6 +556,9 @@ class Engine:
                         "action": o.action,
                         "event_id": o.event_id,
                         "event": event,
+                        "group": None
+                        if o.event_id or not program
+                        else program.get("group"),
                         "skipped_by": skip["user_name"] if skip else None,
                         "suspended": bool(program and not program["enabled"]),
                         # Left out because its condition was not true.

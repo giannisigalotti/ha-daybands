@@ -194,7 +194,7 @@ Each object is its entity ID, or `entity` with `name`, `icon` and `color`.
 - **Every week** (administrators): when adding, opens the weekly schedule of the chosen object or, with several ticked,
   **Next** gives all of them the same bands. A group also has **Change objects** there.
 - **Weekly bands** (administrators): tap one to open its schedule or to **delete it from the weekly schedule**, for
-  every week and, for a group, for all its objects.
+  every week and, for a group, for all its objects. On a wide card the schedule is already there, beside the entry.
 - **Who may add** (⋯, administrators): the objects on which other users may create one-off events too, and the longest
   duration. Everybody changes and deletes their own. Weekly schedules stay with the administrator. Permissions are
   checked by the integration, not by the card.
@@ -210,8 +210,8 @@ Each object is its entity ID, or `entity` with `name`, `icon` and `color`.
 | `entities` | Show only these objects, with `name`, `icon` and `color` if you like | all |
 
 ## Large screens
-From 640 pixels of width on, both cards put two things side by side: the calendar shows month and day (and the event
-form in two columns), the weekly card the list of objects and the schedule of the chosen one.
+From 640 pixels of width on, both cards put two things side by side: the calendar shows month and day (and in two
+columns also the event form and an entry you open), the weekly card the list of objects and the schedule of the chosen one.
 
 <p>
   <img src="https://raw.githubusercontent.com/giannisigalotti/ha-daybands/main/docs/images/wide-en.png" width="420" alt="Weekly card, wide">

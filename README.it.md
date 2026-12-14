@@ -196,7 +196,8 @@ Ogni oggetto è il suo entity ID, oppure `entity` con `name`, `icon` e `color`.
 - **Ogni settimana** (amministratori): aggiungendo, apre il programma settimanale dell'oggetto scelto, oppure, con più
   oggetti spuntati, **Avanti** per dare a tutti le stesse fasce. In un gruppo c'è anche **Cambia oggetti**.
 - **Fasce settimanali** (amministratori): toccandone una puoi aprire il programma o **eliminarla dal programma
-  settimanale**, per tutte le settimane e, se è di un gruppo, per tutti i suoi oggetti.
+  settimanale**, per tutte le settimane e, se è di un gruppo, per tutti i suoi oggetti. Con la card larga il programma è
+  già lì, accanto alla voce.
 - **Chi può aggiungere** (⋯, amministratori): gli oggetti su cui anche gli altri utenti possono creare eventi di una
   volta, e la durata massima. Ognuno modifica ed elimina i propri. I programmi settimanali restano
   dell'amministratore. I permessi li controlla l'integrazione, non la card.
@@ -212,8 +213,8 @@ Ogni oggetto è il suo entity ID, oppure `entity` con `name`, `icon` e `color`.
 | `entities` | Mostra solo questi oggetti, se vuoi con `name`, `icon` e `color` | tutti |
 
 ## Schermi grandi
-Da 640 pixel di larghezza in su le due card affiancano due cose: il calendario mese e giorno (e il modulo
-dell'evento su due colonne), la card settimanale l'elenco degli oggetti e il programma di quello scelto.
+Da 640 pixel di larghezza in su le due card affiancano due cose: il calendario mese e giorno (e su due colonne
+anche il modulo dell'evento e la voce che apri), la card settimanale l'elenco degli oggetti e il programma di quello scelto.
 
 <p>
   <img src="https://raw.githubusercontent.com/giannisigalotti/ha-daybands/main/docs/images/wide-it.png" width="420" alt="Card settimanale, larga">

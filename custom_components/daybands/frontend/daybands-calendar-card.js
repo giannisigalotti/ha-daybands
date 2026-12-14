@@ -674,8 +674,16 @@ const define = (shared) => {
 
     _showHtml() {
       const t = textsFor(this._hass);
-      const occurrence = this._find(this._page.id);
-      if (!occurrence) return `${this._backButton()}<div class="hint">${escapeHtml(t.errors.not_found)}</div>`;
+      const page = this._page;
+      const occurrence = this._find(page.id);
+      // Side by side the pages keep the shape of the form.
+      const columns = (title, left, right) =>
+        `<div class="top">${this._backButton()}${title}</div><div class="wide"><div>${left}</div><div>${right}</div></div>`;
+      if (!occurrence) {
+        const gone = `<div class="hint">${escapeHtml(t.errors.not_found)}</div>`;
+        // Changed from the schedule beside it: that one stays.
+        return this._wide && page.entity ? columns("", gone, `<div class="weekly"></div>`) : `${this._backButton()}${gone}`;
+      }
       const now = Date.now();
       const actions = this._config.read_only ? [] : actionsFor(occurrence, this._data.user, now);
       const { date } = nowIn(this._hass.config.time_zone, new Date(occurrence.start));
@@ -685,15 +693,22 @@ const define = (shared) => {
       else if (running && actions.includes("skip")) hints.push(t.running);
       else if (actions.includes("skip")) hints.push(t.skipHint);
       const labels = { skip: t.skip, unskip: t.unskip, edit: t.edit, delete: t.remove, program: t.program, drop: t.drop };
+      // With room, the weekly schedule of the object is there already.
+      const beside = this._wide && actions.includes("program");
+      page.entity = beside ? occurrence.entity_id : null;
       const menu = actions
+        .filter((act) => !(beside && act === "program"))
         .map((act) => `<button data-act="${act}" class="${act === "delete" || act === "drop" ? "remove" : ""}" ${this._page.busy ? "disabled" : ""}>${escapeHtml(labels[act])}</button>`)
         .join("");
       const members = this._together(occurrence);
       const all = members.length > 2 ? `<div class="hint">${escapeHtml(members.map((o) => this._stateName(o.entity_id)).join(", "))}</div>` : "";
-      return `${this._backButton()}<h2>${escapeHtml(this._dayTitle(date))}</h2>
-        ${this._occurrenceHtml(occurrence, null, false)}${all}
-        ${menu ? `<div class="menu">${menu}</div>` : ""}
-        <div class="hint">${escapeHtml(capital(hints.join(". ")))}</div>${this._errorHtml()}`;
+      const title = `<h2>${escapeHtml(this._dayTitle(date))}</h2>`;
+      const entry = `${this._occurrenceHtml(occurrence, null, false)}${all}`;
+      const choices = menu ? `<div class="menu">${menu}</div>` : "";
+      const notes = `<div class="hint">${escapeHtml(capital(hints.join(". ")))}</div>${this._errorHtml()}`;
+      if (beside) return columns(title, `${entry}${choices}${notes}`, `<div class="weekly"></div>`);
+      if (this._wide && menu) return columns(title, `${entry}${notes}`, choices);
+      return `${this._backButton()}${title}${entry}${choices}${notes}`;
     }
 
     // ----- New or changed event -----
@@ -1037,6 +1052,7 @@ const define = (shared) => {
         const listed = [...new Set(this._data.occurrences.map((o) => o.entity_id))];
         this._page = { type: "allowed", allowed: { ...this._data.allowed }, listed, search: "" };
       } else if (act === "back") {
+        if (!this._mayLeaveWeekly()) return;
         this._child = null;
         this._page = null;
       } else if (act === "day") this._selected = value;
@@ -1159,11 +1175,11 @@ const define = (shared) => {
       if (this._error) body = `<div class="note">${escapeHtml(t[this._error])}</div>`;
       else if (!this._data) body = `<div class="hint">${escapeHtml(t.loading)}</div>`;
       else if (page) {
-        // The event's form uses the width; the other pages stay in the middle.
-        const big = this._wide && (page.type === "form" || page.type === "condition");
         const condition = () => (this._wide ? this._formHtml() : this._conditionHtml());
         const pages = { show: () => this._showHtml(), form: () => this._formHtml(), condition, allowed: () => this._allowedHtml() };
-        body = `<div class="page${big ? " big" : ""}">${pages[page.type]()}</div>`;
+        const html = pages[page.type]();
+        // Pages in two columns use the width; the others stay in the middle.
+        body = `<div class="page${html.includes('<div class="wide">') ? " big" : ""}">${html}</div>`;
       } else {
         const title = this._config.title ?? t.title;
         const admin = this._data.user.admin && !this._config.read_only;
@@ -1183,8 +1199,9 @@ const define = (shared) => {
       const slot = this.shadowRoot.querySelector(".weekly");
       if (!slot) this._child = null;
       else {
-        const chosen = page.entities.join();
-        if (this._childEntity !== chosen || !this._child) this._child = this._weeklyCard(page.entities);
+        const entities = page.type === "show" ? [page.entity] : page.entities;
+        const chosen = entities.join();
+        if (this._childEntity !== chosen || !this._child) this._child = this._weeklyCard(entities);
         this._childEntity = chosen;
         slot.append(this._child);
       }

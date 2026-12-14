@@ -175,6 +175,7 @@ const TEXTS = {
     howToChoose: "To choose the objects: edit the dashboard, then Edit under this card, then “Objects in this card”.",
     notLoaded: "Add the Day Bands integration first.",
     failed: "Could not read the programs.",
+    types: { all: "All", light: "Lights", switch: "Switches", fan: "Fans", valve: "Valves", input_boolean: "Helpers", script: "Scripts", scene: "Scenes" },
     editor: {
       title: "Title",
       view: "First view",
@@ -361,6 +362,7 @@ const TEXTS = {
     howToChoose: "Per scegliere gli oggetti: Modifica la plancia, poi Modifica sotto questa card, poi «Oggetti di questa card».",
     notLoaded: "Aggiungi prima l'integrazione Day Bands.",
     failed: "Lettura dei programmi non riuscita.",
+    types: { all: "Tutti", light: "Luci", switch: "Interruttori", fan: "Ventole", valve: "Valvole", input_boolean: "Virtuali", script: "Script", scene: "Scene" },
     editor: {
       title: "Titolo",
       view: "Vista iniziale",
@@ -863,6 +865,9 @@ const STYLE = `
   .foot[hidden] { display: none; }
   .save { flex: 1; min-height: 52px; border-radius: 14px; background: var(--primary-color); color: var(--text-primary-color); font-weight: 700; }
   button:disabled { opacity: .45; cursor: default; }
+  .types { display: flex; flex-wrap: wrap; gap: 6px; }
+  .types button { min-height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; border: 1px solid var(--divider-color); }
+  .types button[aria-pressed="true"] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color); }
   header .dots { margin-left: auto; }
   header .eye + .dots { margin-left: 0; }
   .sheet button + button, .sheet .hint + button { border-top: 1px solid var(--divider-color); }
@@ -1595,11 +1600,12 @@ class DayBandsCard extends HTMLElement {
     if (loading) return `${top}<div class="hint">${escapeHtml(failed ? t.failed : t.loading)}</div>`;
     const current = draft?.members || [];
     const candidates = this._inOrder(new Set([...this._entries.map((entry) => entry.entity), ...current]));
-    const searchable = candidates.length > 8;
+    const searchable = candidates.length > 4;
     const enough = selected.length >= (draft ? 1 : 2);
     return `${top}
       ${searchable ? `<input id="group-search" class="field" type="search" value="${escapeHtml(search || "")}"
         placeholder="${escapeHtml(t.editor.search)}" aria-label="${escapeHtml(t.editor.search)}">` : ""}
+      ${typesHtml(this._hass, candidates, this._panel.domain)}
       <div class="found" style="display:flex;flex-direction:column;gap:10px">${this._groupRows()}</div>
       <button class="panel-save" data-act="group-run" ${enough ? "" : "disabled"}>${escapeHtml(
         draft ? g.done(selected.length) : g.next(selected.length),
@@ -1615,10 +1621,13 @@ class DayBandsCard extends HTMLElement {
     const source = this._groupSource();
     const candidates = this._inOrder(new Set([...this._entries.map((entry) => entry.entity), ...current]));
     const words = (search || "").toLowerCase().split(/\s+/).filter(Boolean);
-    const found = candidates.filter((entity) => words.every((word) => `${this._nameOf(entity)} ${entity}`.toLowerCase().includes(word)));
+    const { domain } = this._panel;
+    const found = candidates.filter(
+      (entity) => ofType(entity, domain) && words.every((word) => `${this._nameOf(entity)} ${entity}`.toLowerCase().includes(word)),
+    );
     // Those chosen stay on top and in sight; of many others only the first, until one searches.
-    const many = candidates.length > 8;
-    const listed = many ? [...selected, ...found.filter((entity) => !selected.includes(entity))] : candidates;
+    const narrowed = candidates.length > 8 || words.length || domain;
+    const listed = narrowed ? [...selected, ...found.filter((entity) => !selected.includes(entity))] : candidates;
     const limit = Math.max(LISTED, selected.length);
     // Bands and runs do not go together.
     const kind = selected.length ? kindOf(selected[0]) : null;
@@ -1891,7 +1900,8 @@ class DayBandsCard extends HTMLElement {
       panel.selected = panel.selected.includes(value)
         ? panel.selected.filter((e) => e !== value)
         : [...panel.selected, value];
-    } else if (act === "group-run") this._groupRun();
+    } else if (act === "domain") panel.domain = value;
+    else if (act === "group-run") this._groupRun();
     else if (act === "copy-toggle") {
       panel.selected = panel.selected.includes(value)
         ? panel.selected.filter((e) => e !== value)
@@ -2144,6 +2154,18 @@ const matching = (hass, selected, search) => {
   });
 };
 
+// One button for each type among the objects, when there is more than one.
+const typesHtml = (hass, choices, active) => {
+  const { types } = textsOf(hass);
+  const domains = Object.keys(types).filter((domain) => choices.some((id) => id.startsWith(`${domain}.`)));
+  if (domains.length < 2) return "";
+  return `<div class="types">${["", ...domains]
+    .map((domain) => `<button type="button" data-act="domain" data-value="${domain}" aria-pressed="${(active || "") === domain}">${escapeHtml(types[domain || "all"])}</button>`)
+    .join("")}</div>`;
+};
+
+const ofType = (id, domain) => !domain || id.startsWith(`${domain}.`);
+
 class DayBandsCardEditor extends HTMLElement {
   setConfig(config) {
     this._config = { ...config, entities: entriesOf(config) };
@@ -2255,14 +2277,25 @@ class DayBandsCardEditor extends HTMLElement {
       .object { border: 1px solid var(--divider-color); border-radius: 12px; padding: 12px; margin-top: 12px; }
       .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: 600; }
       .up { font: inherit; cursor: pointer; color: var(--primary-color); background: none; border: 0; min-height: 36px; }
+      .types { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .types button { font: inherit; font-size: 14px; cursor: pointer; min-height: 36px; padding: 0 14px; border-radius: 18px;
+        color: var(--primary-text-color); background: none; border: 1px solid var(--divider-color); }
+      .types button[aria-pressed="true"] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color); }
     </style><div id="general"></div>
     <h3>${escapeHtml(t.editor.objects)}</h3>
     ${this._objectsHint ? `<div class="hint">${escapeHtml(this._objectsHint)}</div>` : ""}
     <input class="search" type="search" placeholder="${escapeHtml(t.editor.search)}" aria-label="${escapeHtml(t.editor.search)}">
+    <div id="types"></div>
     <div id="list"></div><div id="looks"></div>`;
     this._generalForm = this._form(this._general(), this._schema(), (values) => this._emit({ ...this._config, ...values }));
     this.shadowRoot.getElementById("general").append(this._generalForm);
     this.shadowRoot.querySelector(".search").addEventListener("input", () => this._renderList());
+    this.shadowRoot.getElementById("types").addEventListener("click", (event) => {
+      const domain = event.target.closest("[data-value]")?.dataset.value;
+      if (domain === undefined) return;
+      this._domain = domain;
+      this._renderList();
+    });
     this.shadowRoot.getElementById("list").addEventListener("click", (event) => {
       const id = event.target.closest("[data-entity]")?.dataset.entity;
       if (!id) return;
@@ -2275,7 +2308,10 @@ class DayBandsCardEditor extends HTMLElement {
   _renderList() {
     const t = textsOf(this._hass).editor;
     const selected = this._config.entities.map((entry) => entry.entity);
-    const found = matching(this._hass, selected, this.shadowRoot.querySelector(".search").value);
+    const search = this.shadowRoot.querySelector(".search").value;
+    this.shadowRoot.getElementById("types").innerHTML = typesHtml(this._hass, matching(this._hass, selected, ""), this._domain);
+    // Those already ticked stay on top, of whatever type.
+    const found = matching(this._hass, selected, search).filter((id) => selected.includes(id) || ofType(id, this._domain));
     const shown = found.slice(0, Math.max(LISTED, selected.length));
     const list = this.shadowRoot.getElementById("list");
     const names = shown.map((id) => this._hass.states[id]?.attributes.friendly_name || id);
@@ -2349,7 +2385,7 @@ class DayBandsCardEditor extends HTMLElement {
 }
 
 // Shared with the calendar card, which is in its own file.
-DayBandsCard.shared = { DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, entriesOf, Editor: DayBandsCardEditor };
+DayBandsCard.shared = { DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, typesHtml, ofType, entriesOf, Editor: DayBandsCardEditor };
 
 customElements.define("daybands-card", DayBandsCard);
 customElements.define("daybands-card-editor", DayBandsCardEditor);

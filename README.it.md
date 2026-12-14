@@ -130,7 +130,8 @@ entities:
 
 - Vista **Giorno**, un oggetto sotto l'altro su una barra di 24 ore, e vista **Settimana**, dove i giorni uguali
   stanno su una sola riga.
-- Gli oggetti si scelgono nell'editor: **Modifica plancia → Modifica** sotto la card → **Oggetti di questa card**.
+- Gli oggetti si scelgono nell'editor: **Modifica plancia → Modifica** sotto la card → **Oggetti di questa card**. Lì, e
+  in **+ Fasce per più oggetti**, si cerca per nome o si filtra per tipo, come nel calendario.
 - Tocca un oggetto per aprirlo. **Salva** e **Annulla** compaiono solo se hai cambiato qualcosa.
 - L'interruttore accanto al nome **sospende** tutto il programma dell'oggetto.
 - In **⋯**: *Alla fine spegni comunque*, copia su altri oggetti (stessi orari, o uno dopo l'altro), programmi salvati

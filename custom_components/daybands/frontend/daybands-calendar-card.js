@@ -35,7 +35,6 @@ const TEXTS = {
     editTitle: "Change the event",
     what: "What",
     several: "You can choose more than one.",
-    types: { all: "All", light: "Lights", switch: "Switches", fan: "Fans", valve: "Valves", input_boolean: "Helpers", script: "Scripts", scene: "Scenes" },
     when: "When",
     date: "Date…",
     start: "Start",
@@ -121,7 +120,6 @@ const TEXTS = {
     editTitle: "Modifica l'evento",
     what: "Cosa",
     several: "Puoi sceglierne più di uno.",
-    types: { all: "Tutti", light: "Luci", switch: "Interruttori", fan: "Ventole", valve: "Valvole", input_boolean: "Virtuali", script: "Script", scene: "Scene" },
     when: "Quando",
     date: "Data…",
     start: "Inizio",
@@ -189,7 +187,7 @@ const MOST_TOGETHER = 20;
 
 const define = (shared) => {
   const { DOMAINS, RUN_DOMAINS, DAY, STYLE, escapeHtml, clock, length, cssColor, nowIn, capital } = shared;
-  const { entriesOf, Editor, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, LISTED } = shared;
+  const { entriesOf, Editor, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, typesHtml, ofType, LISTED } = shared;
 
   const textsFor = (hass) => TEXTS[(hass?.locale?.language || hass?.language || "en").slice(0, 2)] || TEXTS.en;
 
@@ -286,9 +284,6 @@ const define = (shared) => {
   };
 
   const EXTRA = `
-    .types { display: flex; flex-wrap: wrap; gap: 6px; }
-    .types button { min-height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; border: 1px solid var(--divider-color); }
-    .types button[aria-pressed="true"] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color); }
     .icons { display: flex; flex: none; }
     .icons .icon { background: color-mix(in srgb, var(--object) 22%, var(--card-background-color)); }
     .icons .icon + .icon { margin-left: -14px; }
@@ -777,7 +772,7 @@ const define = (shared) => {
       const base = textsOf(this._hass);
       const page = this._page.form || this._page;
       let found = this._choices(page.search);
-      if (page.domain) found = found.filter((id) => id.startsWith(`${page.domain}.`));
+      found = found.filter((id) => ofType(id, page.domain));
       // Those already chosen stay on top, of whatever type.
       found = [...page.entities, ...found.filter((id) => !page.entities.includes(id))];
       // With many objects only the first ones, until one searches.
@@ -858,17 +853,6 @@ const define = (shared) => {
       return `<div class="top">${this._backButton()}${title}</div><div class="wide"><div>${what}</div><div>${right}</div></div>`;
     }
 
-    // One button for each type there is, when there is more than one.
-    _typesHtml(page) {
-      const { types } = textsFor(this._hass);
-      const choices = this._choices("");
-      const domains = Object.keys(types).filter((domain) => choices.some((id) => id.startsWith(`${domain}.`)));
-      if (domains.length < 2) return "";
-      return `<div class="types">${["", ...domains]
-        .map((domain) => `<button data-act="domain" data-value="${domain}" aria-pressed="${(page.domain || "") === domain}">${escapeHtml(types[domain || "all"])}</button>`)
-        .join("")}</div>`;
-    }
-
     _whatHtml(page) {
       const t = textsFor(this._hass);
       const searchable = this._choices("").length > 4;
@@ -882,7 +866,7 @@ const define = (shared) => {
       return `<div class="label">${escapeHtml(t.what)}</div>
         ${page.event_id ? "" : `<div class="hint">${escapeHtml(t.several)}</div>`}
         ${searchable ? `<input id="choice-search" class="field" type="search" value="${escapeHtml(page.search)}" placeholder="${escapeHtml(t.search)}" aria-label="${escapeHtml(t.search)}">` : ""}
-        ${this._typesHtml(page)}
+        ${typesHtml(this._hass, this._choices(""), page.domain)}
         <div class="list choices">${this._choiceList()}</div>
         ${repeat}`;
     }

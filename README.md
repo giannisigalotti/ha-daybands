@@ -128,6 +128,7 @@ entities:
 
 - **Day** view, one object after the other on a 24-hour bar, and **Week** view, where identical days share a row.
 - Objects are chosen in the card editor: **Edit dashboard → Edit** under the card → **Objects in this card**.
+  There, and in **+ Bands for several objects**, you can search by name or filter by type, as in the calendar.
 - Tap an object to open it. **Save** and **Cancel** appear only when you have changed something.
 - The switch beside the name **suspends** the whole schedule of the object.
 - In **⋯**: *Switch off at the end anyway*, copy to other objects (same times, or each one after the other), saved

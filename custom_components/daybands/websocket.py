@@ -8,14 +8,15 @@ from typing import Any
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers.service import async_get_all_descriptions
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from .const import DOMAIN, MAX_DAYS_AHEAD, MAX_GROUP
 from .engine import Engine, Refused, User
 from .presets import PresetError
-from .schedule import validate_program, week_sun_times
+from .schedule import MAX_TEMPLATE, check_templates, validate_program, week_sun_times
 
 WS_SUBSCRIBE = f"{DOMAIN}/subscribe"
 WS_SAVE = f"{DOMAIN}/save"
@@ -26,6 +27,8 @@ WS_SKIP = f"{DOMAIN}/skip"
 WS_ITEM_DELETE = f"{DOMAIN}/item_delete"
 WS_ALLOWED_SAVE = f"{DOMAIN}/allowed_save"
 WS_PRESETS = f"{DOMAIN}/presets"
+WS_SCRIPT_FIELDS = f"{DOMAIN}/script_fields"
+WS_TEMPLATE_TEST = f"{DOMAIN}/template_test"
 WS_PRESET_SAVE = f"{DOMAIN}/preset_save"
 WS_PRESET_DELETE = f"{DOMAIN}/preset_delete"
 
@@ -46,6 +49,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_item_delete)
     websocket_api.async_register_command(hass, ws_allowed_save)
     websocket_api.async_register_command(hass, ws_presets)
+    websocket_api.async_register_command(hass, ws_script_fields)
+    websocket_api.async_register_command(hass, ws_template_test)
     websocket_api.async_register_command(hass, ws_preset_save)
     websocket_api.async_register_command(hass, ws_preset_delete)
 
@@ -311,6 +316,61 @@ async def ws_allowed_save(
     )
 
 
+@websocket_api.websocket_command(
+    {vol.Required("type"): WS_SCRIPT_FIELDS, vol.Required("entity_id"): cv.entity_id}
+)
+@websocket_api.async_response
+async def ws_script_fields(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the values a script asks for, as it describes them."""
+    entity_id = msg["entity_id"]
+    entry = er.async_get(hass).async_get(entity_id)
+    if not entity_id.startswith("script.") or entry is None or not entry.unique_id:
+        connection.send_result(msg["id"], {})
+        return
+    # The service of a script is named after its key, not after its entity.
+    descriptions = await async_get_all_descriptions(hass)
+    fields = descriptions.get("script", {}).get(entry.unique_id, {}).get("fields", {})
+    wanted = ("name", "description", "required", "default", "example", "selector")
+    connection.send_result(
+        msg["id"],
+        {
+            name: {key: field[key] for key in wanted if key in field}
+            for name, field in fields.items()
+            if isinstance(field, dict)
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_TEMPLATE_TEST,
+        vol.Required("template"): vol.All(str, vol.Length(min=1, max=MAX_TEMPLATE)),
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_template_test(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Say what a condition template gives now, or what is wrong with it."""
+    if (engine := _engine(hass)) is None:
+        connection.send_error(msg["id"], "not_loaded", "Integration not loaded")
+        return
+    try:
+        check_templates(hass, [{"only_if": {"template": msg["template"]}}])
+    except vol.Invalid as err:
+        connection.send_result(msg["id"], {"result": None, "error": str(err)})
+        return
+    result, error = engine.template_value(msg["template"])
+    connection.send_result(msg["id"], {"result": result, "error": error})
+
+
 @websocket_api.websocket_command({vol.Required("type"): WS_PRESETS})
 @callback
 def ws_presets(
@@ -354,6 +414,8 @@ async def ws_preset_save(
             }
             for item in msg["objects"]
         ]
+        for saved in objects:
+            check_templates(hass, saved["items"])
         await engine.presets.async_save(msg["name"], msg["scope"], objects)
     except vol.Invalid as err:
         connection.send_error(msg["id"], "invalid", str(err))

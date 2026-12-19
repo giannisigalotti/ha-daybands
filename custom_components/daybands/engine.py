@@ -29,11 +29,13 @@ from homeassistant.core import (
     callback,
     split_entity_id,
 )
+from homeassistant.exceptions import TemplateError
 from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
     async_track_state_change_event,
 )
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.template import Template
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
@@ -52,6 +54,7 @@ from .const import (
 from .presets import Presets
 from .schedule import (
     Occurrence,
+    check_templates,
     event_occurrence,
     items_without,
     occurrences,
@@ -62,7 +65,12 @@ from .schedule import (
 
 _LOGGER = logging.getLogger(__name__)
 
-type Call = tuple[str, str, str]  # domain, service, entity_id
+# What a template may say to mean yes or no.
+TEMPLATE_TRUE = frozenset({"true", "yes", "on", "enable", "1"})
+TEMPLATE_FALSE = frozenset({"false", "no", "off", "disable", "0"})
+
+# domain, service, entity_id, and what a script is given
+type Call = tuple[str, str, str, dict[str, Any] | None]
 
 
 @dataclass
@@ -77,8 +85,9 @@ class Memory:
     bands: dict[str, dict[str, str]] = field(default_factory=dict)
     # Switch-off not yet confirmed: {"since": iso, "checks": number}.
     off: dict[str, Any] | None = None
-    # The last item of today left out: {"at", "entity_id", "state"}.
-    skipped: dict[str, str] | None = None
+    # The last item of today left out: {"at", "entity_id", "state"}; for a
+    # template, {"at", "entity_id": None, "template": the text, "error": or None}.
+    skipped: dict[str, Any] | None = None
 
     @property
     def empty(self) -> bool:
@@ -112,8 +121,8 @@ def _call(entity_id: str, on: bool) -> Call:
     """Service that switches an entity."""
     domain = split_entity_id(entity_id)[0]
     if domain == "valve":
-        return domain, "open_valve" if on else "close_valve", entity_id
-    return domain, "turn_on" if on else "turn_off", entity_id
+        return domain, "open_valve" if on else "close_valve", entity_id, None
+    return domain, "turn_on" if on else "turn_off", entity_id, None
 
 
 def store_of(hass: HomeAssistant) -> Store[dict[str, Any]]:
@@ -279,6 +288,8 @@ class Engine:
                 self.programs.pop(member, None)
         else:
             checked = {e: validate_program(e, program) for e in entities}
+            for new in checked.values():
+                check_templates(self.hass, new["items"])
             if len({split_entity_id(e)[0] in RUN_DOMAINS for e in entities}) > 1:
                 raise vol.Invalid("bands and runs cannot share a program")
             if len(entities) > 1:
@@ -356,6 +367,12 @@ class Engine:
         ):
             raise vol.Invalid("a list of different entities is needed")
         events = [validate_event({**data, "entity_id": e}) for e in entities]
+        for event in events:
+            if "template" in (event.get("only_if") or {}):
+                # A template reads any entity: it is the administrator's.
+                if not user.admin:
+                    raise Refused("unauthorized")
+                check_templates(self.hass, [event])
         if len({event["kind"] for event in events}) > 1:
             raise Refused("mixed")
         # The moment is the same for all of them.
@@ -691,12 +708,40 @@ class Engine:
         """Whether the condition of an item, if it has one, is true now."""
         if not (only_if := occurrence.only_if):
             return True
+        if "template" in only_if:
+            return self.template_value(only_if["template"])[0]
         state = self.hass.states.get(only_if["entity_id"])
         return state is not None and state.state == only_if["state"]
+
+    def template_value(self, text: str) -> tuple[bool, str | None]:
+        """Evaluate a template: its truth, and what is wrong with it if anything.
+
+        What cannot be read as true or false counts as false.
+        """
+        try:
+            value = Template(text, self.hass).async_render(parse_result=False)
+        except TemplateError as err:
+            _LOGGER.warning("Condition template failed: %s", err)
+            return False, str(err)
+        word = str(value).strip().lower()
+        if word in TEMPLATE_TRUE:
+            return True, None
+        if word in TEMPLATE_FALSE:
+            return False, None
+        return False, f"not true or false: {value}"
 
     def _skip(self, memory: Memory, occurrence: Occurrence) -> None:
         """Note an item left out because its condition is not true."""
         assert occurrence.only_if
+        if "template" in occurrence.only_if:
+            text = occurrence.only_if["template"]
+            memory.skipped = {
+                "at": occurrence.start.isoformat(),
+                "entity_id": None,
+                "template": text,
+                "error": self.template_value(text)[1],
+            }
+            return
         entity_id = occurrence.only_if["entity_id"]
         state = self.hass.states.get(entity_id)
         memory.skipped = {
@@ -713,8 +758,9 @@ class Engine:
         now: datetime,
         calls: list[Call],
     ) -> None:
-        for _ in self._due(entity_id, memory, found, now):
-            calls.append((split_entity_id(entity_id)[0], "turn_on", entity_id))
+        for occurrence in self._due(entity_id, memory, found, now):
+            domain = split_entity_id(entity_id)[0]
+            calls.append((domain, "turn_on", entity_id, occurrence.variables))
 
     def _do_switches(
         self,
@@ -914,11 +960,18 @@ class Engine:
             notification_id=f"{DOMAIN}_{message}_{entity_id}",
         )
 
-    async def _async_call(self, domain: str, service: str, entity_id: str) -> None:
+    async def _async_call(
+        self,
+        domain: str,
+        service: str,
+        entity_id: str,
+        variables: dict[str, Any] | None = None,
+    ) -> None:
+        data: dict[str, Any] = {"entity_id": entity_id}
+        if variables:
+            data["variables"] = variables
         try:
-            await self.hass.services.async_call(
-                domain, service, {"entity_id": entity_id}, blocking=True
-            )
+            await self.hass.services.async_call(domain, service, data, blocking=True)
         except Exception:
             # A switch-off is checked and tried again anyway.
             _LOGGER.exception("%s.%s failed for %s", domain, service, entity_id)

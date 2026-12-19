@@ -25,6 +25,7 @@ const TEXTS = {
     done: "done",
     skippedBy: (name) => `skipped by ${name}`,
     leftOut: (name) => `skipped: ${name}`,
+    leftOutTemplate: "skipped: template",
     suspended: "suspended",
     for: "for",
     runs: "runs at",
@@ -110,6 +111,7 @@ const TEXTS = {
     done: "fatto",
     skippedBy: (name) => `saltata da ${name}`,
     leftOut: (name) => `saltata: ${name}`,
+    leftOutTemplate: "saltata: template",
     suspended: "sospeso",
     for: "per",
     runs: "esegue alle",
@@ -188,7 +190,7 @@ const MOST_TOGETHER = 20;
 
 const define = (shared) => {
   const { DOMAINS, RUN_DOMAINS, DAY, STYLE, escapeHtml, clock, length, cssColor, nowIn, capital } = shared;
-  const { entriesOf, Editor, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, typesHtml, ofType, LISTED } = shared;
+  const { entriesOf, Editor, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, typesHtml, ofType, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, LISTED } = shared;
 
   const textsFor = (hass) => TEXTS[(hass?.locale?.language || hass?.language || "en").slice(0, 2)] || TEXTS.en;
 
@@ -554,7 +556,7 @@ const define = (shared) => {
       let tag = occurrence.event_id ? `<span class="tag">${escapeHtml(t.once)}</span>` : "";
       let off = true;
       if (occurrence.skipped_by !== null) tag = `<span class="tag warn">${escapeHtml(t.skippedBy(occurrence.skipped_by))}</span>`;
-      else if (occurrence.left_out) tag = `<span class="tag warn">${escapeHtml(t.leftOut(this._stateName(occurrence.left_out.entity_id)))}</span>`;
+      else if (occurrence.left_out) tag = `<span class="tag warn">${escapeHtml(occurrence.left_out.template ? t.leftOutTemplate : t.leftOut(this._stateName(occurrence.left_out.entity_id)))}</span>`;
       else if (members.every((o) => o.suspended)) tag = `<span class="tag warn">${escapeHtml(t.suspended)}</span>`;
       else if ((off = isOver(occurrence, Date.now())) && occurrence.event_id) tag = `<span class="tag done">${escapeHtml(t.done)}</span>`;
       clickable &&= !this._config.read_only;
@@ -761,6 +763,7 @@ const define = (shared) => {
         duration: event.duration || 60,
         note: event.note || "",
         only_if: event.only_if ? { ...event.only_if } : null,
+        variables: event.variables ? { ...event.variables } : undefined,
         search: "",
       };
     }
@@ -784,6 +787,8 @@ const define = (shared) => {
       else if (page.entities.some((id) => run(id) !== run(entity))) page.entities = [entity];
       else if (page.entities.length < MOST_TOGETHER) page.entities = [...page.entities, entity];
       if (page.entities.includes(page.only_if?.entity_id)) page.only_if = null;
+      // The values belong to the script they were chosen for.
+      page.variables = undefined;
       this._fit(page);
     }
 
@@ -848,10 +853,14 @@ const define = (shared) => {
       const e = base.edit;
       const page = this._page;
       const ends = this._sunny
-        ? `<div class="label">${escapeHtml(e.end)}</div>${this._choiceHtml("end", [["duration", e.endDuration], ["sunrise", capital(base.sunrise)], ["sunset", capital(base.sunset)]], page.until?.mode || "duration")}`
+        ? `<div class="label">${escapeHtml(e.end)}</div>${this._choiceHtml("end", [["duration", e.endDuration], ["time", e.endTime], ["sunrise", capital(base.sunrise)], ["sunset", capital(base.sunset)]], page.until?.mode || "duration")}`
         : "";
       const value = page.until
-        ? `${this._offsetHtml(e.endOffset, "end-offset", page.until.offset)}<div class="hint">${escapeHtml(e.untilHint[page.until.mode])}</div>`
+        ? `${
+            page.until.mode === "time"
+              ? `<label class="bar"><span class="label">${escapeHtml(e.endAt)}</span><input id="end-time" class="field" type="time" value="${clock(page.until.at)}" style="width:auto"></label>`
+              : this._offsetHtml(e.endOffset, "end-offset", page.until.offset)
+          }<div class="hint">${escapeHtml(e.untilHint[page.until.mode])}</div>`
         : `<div class="bar"><span class="label">${escapeHtml(t.duration)}</span><span class="stepper">
             <button data-act="duration" data-value="-1">−</button>
             <input id="duration" class="minutes" type="number" inputmode="numeric" min="1" max="${longest}" value="${page.duration}" aria-label="${escapeHtml(t.duration)}">
@@ -914,10 +923,16 @@ const define = (shared) => {
       const condition = page.only_if
         ? `<div class="cond"><div class="bar"><span class="label">${escapeHtml(base.condition.title)}</span>
             <button class="remove" data-act="cond-remove">${escapeHtml(base.condition.remove)}</button></div>
-            <button class="chip" data-act="cond-open"><span>${escapeHtml(this._stateName(page.only_if.entity_id))}</span><span class="chevron">›</span></button>
-            <div class="choice">${["on", "off"]
-              .map((state) => `<button data-act="cond-state" data-value="${state}" aria-pressed="${page.only_if.state === state}">${escapeHtml(base.condition.is[state])}</button>`)
-              .join("")}</div></div>`
+            <button class="chip" data-act="cond-open"><span>${escapeHtml(
+              page.only_if.template ? `${base.condition.templateName}: ${templateName(page.only_if.template)}` : this._stateName(page.only_if.entity_id),
+            )}</span><span class="chevron">›</span></button>
+            ${
+              page.only_if.template
+                ? ""
+                : `<div class="choice">${["on", "off"]
+                    .map((state) => `<button data-act="cond-state" data-value="${state}" aria-pressed="${page.only_if.state === state}">${escapeHtml(base.condition.is[state])}</button>`)
+                    .join("")}</div>`
+            }</div>`
         : `<button class="link" data-act="cond-open">${escapeHtml(base.condition.add)}</button>`;
       const actions = ["both", "on", "off"].filter((value) => value !== "on" || longest >= DAY);
       const valve = page.entities.some((id) => id.startsWith("valve."));
@@ -932,12 +947,20 @@ const define = (shared) => {
         ${this._startHtml()}
         ${run || page.action !== "both" ? "" : this._endHtml(longest)}
         ${this._sunny ? "" : `<button class="link" data-act="sun">${escapeHtml(base.edit.sunModes)}</button>`}
+        ${this._variablesHtml(page)}
         <label class="bar"><span class="label">${escapeHtml(t.note)}</span>
           <input id="note" class="text" type="text" maxlength="60" placeholder="${escapeHtml(t.optional)}" value="${escapeHtml(page.note)}"></label>
         ${condition}
         ${this._errorHtml()}
         ${page.entities.length ? "" : `<div class="hint">${escapeHtml(t.choose)}</div>`}
         <button class="panel-save" data-act="save" ${page.entities.length && !page.busy ? "" : "disabled"}>${escapeHtml(t.save)}</button>`;
+    }
+
+    // Of one script only: what several share has no fields of its own.
+    _variablesHtml(page) {
+      const [first] = page.entities;
+      if (page.entities.length !== 1 || !first.startsWith("script.")) return "";
+      return variablesHtml(this._hass, fieldsOf(this, first), page.variables, page.busy ? "disabled" : "");
     }
 
     _eventOf(page) {
@@ -951,6 +974,7 @@ const define = (shared) => {
         else event.duration = page.duration;
       }
       if (page.only_if) event.only_if = page.only_if;
+      if (page.variables && page.entities.length === 1 && first.startsWith("script.")) event.variables = page.variables;
       return event;
     }
 
@@ -977,6 +1001,7 @@ const define = (shared) => {
       const t = textsFor(this._hass);
       const base = textsOf(this._hass);
       return `<button class="back" data-act="cond-back">‹ ${escapeHtml(t.newTitle)}</button><h2>${escapeHtml(base.condition.title)}</h2>
+        ${this._data.user.admin ? templateHtml(this._hass, this._page) : ""}
         <input id="condition-search" class="field" type="search" value="${escapeHtml(this._page.search)}"
           placeholder="${escapeHtml(t.search)}" aria-label="${escapeHtml(t.search)}">
         <div class="list found">${this._conditionList()}</div>`;
@@ -1102,10 +1127,21 @@ const define = (shared) => {
       else if (act === "domain") page.domain = value;
       else if (act === "action") page.action = value;
       else if (act === "start-offset") page.offset = Math.max(-720, Math.min(720, page.offset + 5 * Number(value)));
-      else if (act === "end") page.until = value === "duration" ? null : { mode: value, offset: page.until?.offset || 0 };
+      else if (act === "end") {
+        if (value === "duration") page.until = null;
+        else if (value === "time") {
+          const was = page.mode === "time" ? (page.start + page.duration) % DAY : 1320;
+          page.until = { mode: "time", offset: 0, at: page.until?.at ?? was };
+        } else page.until = { mode: value, offset: page.until?.mode === "time" ? 0 : page.until?.offset || 0 };
+      }
       else if (act === "end-offset") page.until.offset = Math.max(-720, Math.min(720, page.until.offset + 5 * Number(value)));
       else if (act === "duration") page.duration = Math.min(stepDuration(page.duration, value > 0), this._longest(page.entities));
-      else if (act === "cond-open") this._page = { type: "condition", form: page, search: "" };
+      else if (act === "cond-open") this._page = { type: "condition", form: page, search: "", template: page.only_if?.template || "", test: null };
+      else if (act === "cond-template-test") return templateTest(this, page);
+      else if (act === "cond-template-use") {
+        page.form.only_if = { template: page.template.trim() };
+        this._page = page.form;
+      }
       else if (act === "cond-back") this._page = page.form;
       else if (act === "cond-pick") {
         page.form.only_if = { entity_id: value, state: page.form.only_if?.state || "on" };
@@ -1134,7 +1170,13 @@ const define = (shared) => {
       const input = event.target;
       const page = this._page;
       if (!page || page.type === "program") return;
-      if (input.id === "condition-search") {
+      if (input.dataset.var !== undefined) return void setVariable(page, input);
+      if (input.id === "condition-template") {
+        page.template = input.value;
+        page.test = null;
+        this.shadowRoot.querySelector(".tpl-result").innerHTML = "";
+        this.shadowRoot.querySelector('[data-act="cond-template-use"]').disabled = !input.value.trim();
+      } else if (input.id === "condition-search") {
         page.search = input.value;
         this.shadowRoot.querySelector(".found").innerHTML = this._conditionList();
       } else if (input.id === "choice-search") {
@@ -1152,6 +1194,10 @@ const define = (shared) => {
         if (!input.value) return;
         const [hours, minutes] = input.value.split(":").map(Number);
         page.start = hours * 60 + minutes;
+      } else if (input.id === "end-time") {
+        if (!input.value) return;
+        const [hours, minutes] = input.value.split(":").map(Number);
+        page.until.at = hours * 60 + minutes;
       } else if (input.id === "duration") {
         const minutes = typedDuration(input.value);
         if (minutes !== null) page.duration = minutes;

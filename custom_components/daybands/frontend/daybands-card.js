@@ -41,13 +41,14 @@ const TEXTS = {
     resumes: { later: (time) => `: resumes at ${time}`, tomorrow: ": resumes tomorrow", day: (name) => `: resumes on ${name}` },
     waiting: "Not available: will be switched on when it is back",
     skipped: (time, name, state) => `Skipped at ${time}: ${name} is ${state}`,
+    skippedTemplate: (time, error) => (error ? `Skipped at ${time}: the template does not work (${error})` : `Skipped at ${time}: the template is false`),
     states: { on: "on", off: "off", unavailable: "not available" },
     ifText: (name, state) => `if ${name} is ${state}`,
     action: {
       title: "What it does",
       both: "On and off",
-      on: "Only on",
-      off: "Only off",
+      on: "Switch on",
+      off: "Switch off",
       switches: { on: "switches on", off: "switches off" },
       onHint: "It stays on until you, an automation or another schedule switch it off.",
       offHint: "It also switches off what Day Bands did not switch on.",
@@ -60,6 +61,14 @@ const TEXTS = {
       is: { on: "is on", off: "is off" },
       hint: "Checked when the band starts. If it is not true, the band is skipped.",
       runHint: "Checked at that time. If it is not true, nothing is run.",
+      template: "Template",
+      templateHint: "True or false, worked out when the band is about to start. Administrators only.",
+      templateTest: "Test",
+      templateUse: "Use the template",
+      templateOr: "Or an entity",
+      templateTrue: "Now: true",
+      templateFalse: "Now: false",
+      templateName: "Template",
       now: (state) => `now ${state}`,
     },
     stuck: "Could not be switched off: check it",
@@ -77,8 +86,11 @@ const TEXTS = {
       end: "End",
       endDuration: "Duration",
       endOffset: "End offset, minutes",
+      endTime: "End time",
+      endAt: "Ends at",
       until: { sunrise: "until sunrise", sunset: "until sunset" },
       untilHint: {
+        time: "The first time of day after the start: the same day, or the next if it has passed.",
         sunrise: "It is the first sunrise after the start, also on the next day.",
         sunset: "It is the sunset of the same day: on the days it has passed at the start, the band does not run.",
       },
@@ -87,7 +99,10 @@ const TEXTS = {
       duration: "Duration",
       minutes: "min",
       modeTime: "Time",
-      sunModes: "Sunrise or sunset…",
+      sunModes: "Sunrise, sunset or end time…",
+      variables: "Script values",
+      variablesHint: "Given to the script every time it is run. Left empty, the script uses its own.",
+      byDefault: "As the script says",
       remove: "Delete",
       add: "+ Add",
       save: "Save",
@@ -227,14 +242,15 @@ const TEXTS = {
     hand: "Spento a mano",
     resumes: { later: (time) => `: riprende alle ${time}`, tomorrow: ": riprende domani", day: (name) => `: riprende ${name}` },
     waiting: "Non disponibile: si accende quando torna",
+    skippedTemplate: (time, error) => (error ? `Saltata alle ${time}: il template non funziona (${error})` : `Saltata alle ${time}: il template è falso`),
     skipped: (time, name, state) => `Saltata alle ${time}: ${name} ${state === "non disponibile" ? "non è" : "è"} ${state === "non disponibile" ? "disponibile" : state}`,
     states: { on: "acceso", off: "spento", unavailable: "non disponibile" },
     ifText: (name, state) => `se ${name} è ${state}`,
     action: {
       title: "Cosa fa",
       both: "Accendi e spegni",
-      on: "Solo accendi",
-      off: "Solo spegni",
+      on: "Accendi",
+      off: "Spegni",
       switches: { on: "si accende", off: "si spegne" },
       onHint: "Resta acceso finché non lo spegni tu, un'automazione o un'altra programmazione.",
       offHint: "Spegne anche quello che non ha acceso Day Bands.",
@@ -247,6 +263,14 @@ const TEXTS = {
       is: { on: "è acceso", off: "è spento" },
       hint: "Si controlla quando la fascia comincia. Se non è vero, la fascia salta.",
       runHint: "Si controlla a quell'ora. Se non è vero, non si esegue.",
+      template: "Template",
+      templateHint: "Vero o falso, calcolato quando la fascia sta per partire. Solo amministratori.",
+      templateTest: "Prova",
+      templateUse: "Usa il template",
+      templateOr: "Oppure un'entità",
+      templateTrue: "Ora: vero",
+      templateFalse: "Ora: falso",
+      templateName: "Template",
       now: (state) => `ora ${state}`,
     },
     stuck: "Non è stato possibile spegnerlo: controllalo",
@@ -264,8 +288,11 @@ const TEXTS = {
       end: "Fine",
       endDuration: "Durata",
       endOffset: "Scarto della fine, minuti",
+      endTime: "Ora fine",
+      endAt: "Finisce alle",
       until: { sunrise: "fino all'alba", sunset: "fino al tramonto" },
       untilHint: {
+        time: "È la prima volta quell'ora dopo l'inizio: lo stesso giorno, o il giorno dopo se è già passata.",
         sunrise: "È la prima alba dopo l'inizio, anche se è il giorno dopo.",
         sunset: "È il tramonto dello stesso giorno: nei giorni in cui all'inizio è già passato, la fascia non parte.",
       },
@@ -274,7 +301,10 @@ const TEXTS = {
       duration: "Durata",
       minutes: "min",
       modeTime: "Ora",
-      sunModes: "Alba o tramonto…",
+      sunModes: "Alba, tramonto o ora fine…",
+      variables: "Valori dello script",
+      variablesHint: "Passati allo script a ogni esecuzione. Se lasci vuoto, usa i suoi.",
+      byDefault: "Come dice lo script",
       remove: "Elimina",
       add: "+ Aggiungi",
       save: "Salva",
@@ -444,7 +474,9 @@ const endOn = (item, day, sun) => {
   const from = timeOn(item, day, sun);
   if (from === null) return null;
   if (!item.until) return from + item.duration;
-  const { mode, offset } = item.until;
+  const { mode, offset, at } = item.until;
+  // At a time of day: the first one after the start.
+  if (mode === "time") return from < at ? at : at + DAY;
   for (const ahead of mode === "sunrise" ? [0, 1] : [0]) {
     const event = sun?.[(day + ahead) % 7]?.[mode];
     if (event === null || event === undefined) return null;
@@ -533,7 +565,8 @@ const weekRows = (items, sun, today, t) => {
 const signed = (minutes) => (minutes ? ` ${minutes < 0 ? "−" : "+"}${length(Math.abs(minutes))}` : "");
 
 // "until sunrise +15′".
-const untilText = (item, t) => `${t.edit.until[item.until.mode]}${signed(item.until.offset)}`;
+const untilText = (item, t) =>
+  item.until.mode === "time" ? `${t.until} ${clock(item.until.at)}` : `${t.edit.until[item.until.mode]}${signed(item.until.offset)}`;
 
 const describe = (mark, t) => {
   const { item } = mark;
@@ -578,13 +611,17 @@ const nowIn = (timeZone, date = new Date()) => {
 const stateWord = (state, t) => t.states[state] || t.states.unavailable;
 
 // The condition of an item in words, or nothing.
-const conditionText = (item, t, nameOf) =>
-  item.only_if ? t.ifText(nameOf(item.only_if.entity_id), stateWord(item.only_if.state, t)) : "";
+const conditionText = (item, t, nameOf) => {
+  if (!item.only_if) return "";
+  if (item.only_if.template) return `${t.condition.templateName}: ${templateName(item.only_if.template)}`;
+  return t.ifText(nameOf(item.only_if.entity_id), stateWord(item.only_if.state, t));
+};
 
 // The line under an object the engine could not treat as programmed.
 const statusText = (program, timeZone, t, date = new Date(), nameOf = (id) => id) => {
   if (program.status === "skipped") {
     const { at, entity_id: entity, state } = program.skipped;
+    if (program.skipped.template) return t.skippedTemplate(clock(nowIn(timeZone, new Date(at)).minutes), templateName(program.skipped.error || "", 80));
     return t.skipped(clock(nowIn(timeZone, new Date(at)).minutes), nameOf(entity), stateWord(state, t));
   }
   if (program.status !== "hand") return program.status ? t[program.status] : "";
@@ -652,8 +689,13 @@ const setEnd = (item, value) => {
   if (value === "duration") {
     delete item.until;
     item.duration ||= 60;
+  } else if (value === "time") {
+    // Where the band was going to end, or an hour after it starts.
+    const was = item.until ? null : item.mode === "time" ? (item.start + (item.duration || 60)) % DAY : null;
+    item.until = { mode: "time", offset: 0, at: item.until?.at ?? was ?? 1320 };
+    item.duration = 0;
   } else {
-    item.until = { mode: value, offset: item.until?.offset || 0 };
+    item.until = { mode: value, offset: item.until?.mode === "time" ? 0 : item.until?.offset || 0 };
     item.duration = 0;
   }
 };
@@ -883,6 +925,11 @@ const STYLE = `
   .preview .who { width: 74px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .preview + .scale { margin: -4px 0 0 82px; }
   .lines { font-size: 12px; line-height: 1.6; }
+  .var-row .field { width: 55%; }
+  .field.code { font-family: ui-monospace, monospace; font-size: 14px; resize: vertical; }
+  .tpl-result .good { color: var(--success-color, #4caf50); font-weight: 700; }
+  .tpl-result .bad { color: var(--error-color); font-weight: 700; }
+  .var-row input[type=checkbox] { width: 22px; height: 22px; }
   .field { font: inherit; box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 12px;
     color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); }
   .outline { min-height: 48px; border-radius: 14px; border: 1px solid var(--primary-color); color: var(--primary-color); }
@@ -1317,6 +1364,13 @@ class DayBandsCard extends HTMLElement {
     return t.edit.endsToday(clock(from), clock(end % DAY), length(end - from));
   }
 
+  // Of one script only: what several share has no fields of its own.
+  _variablesHtml(item, index) {
+    const { members } = this._draft;
+    if (item.kind !== "run" || members.length !== 1 || domainOf(members[0]) !== "script") return "";
+    return variablesHtml(this._hass, fieldsOf(this, members[0]), item.variables, `data-item="${index}" ${this._draft.saving ? "disabled" : ""}`);
+  }
+
   _itemHtml(item, index) {
     const t = textsOf(this._hass);
     const e = t.edit;
@@ -1361,12 +1415,21 @@ class DayBandsCard extends HTMLElement {
       ${start}
       ${
         lasts(item) && sunny
-          ? `<div class="label">${escapeHtml(e.end)}</div><div class="choice">${["duration", "sunrise", "sunset"]
-              .map((end) => button("end", end, (item.until?.mode || "duration") === end, end === "duration" ? e.endDuration : capital(t[end])))
+          ? `<div class="label">${escapeHtml(e.end)}</div><div class="choice">${["duration", "time", "sunrise", "sunset"]
+              .map((end) =>
+                button("end", end, (item.until?.mode || "duration") === end, end === "duration" ? e.endDuration : end === "time" ? e.endTime : capital(t[end])),
+              )
               .join("")}</div>`
           : ""
       }
-      ${item.until ? stepper(e.endOffset, "end-offset", `${item.until.offset > 0 ? "+" : ""}${item.until.offset}`) : ""}
+      ${
+        item.until?.mode === "time"
+          ? `<label class="bar"><span class="label">${escapeHtml(e.endAt)}</span>
+              <input type="time" data-item="${index}" data-end="at" value="${clock(item.until.at)}" ${off}></label>`
+          : item.until
+            ? stepper(e.endOffset, "end-offset", `${item.until.offset > 0 ? "+" : ""}${item.until.offset}`)
+            : ""
+      }
       ${item.until ? `<div class="hint">${escapeHtml(e.untilHint[item.until.mode])}</div><div class="hint end-today">${escapeHtml(this._endToday(item, t))}</div>` : ""}
       ${
         lasts(item) && !item.until
@@ -1378,16 +1441,21 @@ class DayBandsCard extends HTMLElement {
       <div class="week-days">${t.letters
         .map((letter, day) => button("toggle-day", day, item.days[day], letter, `aria-label="${escapeHtml(t.days[day])}"`))
         .join("")}</div>
+      ${this._variablesHtml(item, index)}
       ${item.days.some(Boolean) ? "" : `<div class="note">${escapeHtml(e.noDay)}</div>`}
       ${sunny ? "" : `<button class="link" data-act="modes" ${off}>${escapeHtml(e.sunModes)}</button>`}
       ${
         item.only_if
           ? `<div class="cond"><div class="bar"><span class="label">${escapeHtml(t.condition.title)}</span>
               ${button("cond-remove", "", null, t.condition.remove, 'class="remove"')}</div>
-              <button class="chip" data-act="cond-open" data-item="${index}" ${off}><span>${escapeHtml(this._stateName(item.only_if.entity_id))}</span><span class="chevron" aria-hidden="true">›</span></button>
-              <div class="choice">${["on", "off"]
-                .map((state) => button("cond-state", state, item.only_if.state === state, t.condition.is[state]))
-                .join("")}</div>
+              <button class="chip" data-act="cond-open" data-item="${index}" ${off}><span>${escapeHtml(
+                item.only_if.template ? `${t.condition.templateName}: ${templateName(item.only_if.template)}` : this._stateName(item.only_if.entity_id),
+              )}</span><span class="chevron" aria-hidden="true">›</span></button>
+              ${
+                item.only_if.template
+                  ? ""
+                  : `<div class="choice">${["on", "off"].map((state) => button("cond-state", state, item.only_if.state === state, t.condition.is[state])).join("")}</div>`
+              }
               <div class="hint">${escapeHtml(lasts(item) ? t.condition.hint : t.condition.runHint)}</div></div>`
           : button("cond-open", "", null, t.condition.add, 'class="link"')
       }
@@ -1554,6 +1622,7 @@ class DayBandsCard extends HTMLElement {
     const source = this._object(this._draft.entry);
     return `<button class="back" data-act="panel-close">‹ ${escapeHtml(this._draftName())}</button>
       <h2>${escapeHtml(t.condition.title)}</h2>
+      ${this._canEdit ? templateHtml(this._hass, this._panel) : ""}
       <input id="condition-search" class="field" type="search" value="${escapeHtml(this._panel.search)}"
         placeholder="${escapeHtml(t.editor.search)}" aria-label="${escapeHtml(t.editor.search)}">
       <div class="found" style="display:flex;flex-direction:column;gap:10px">${this._conditionList()}</div>`;
@@ -1911,6 +1980,13 @@ class DayBandsCard extends HTMLElement {
       panel.selected = panel.selected.includes(value)
         ? panel.selected.filter((e) => e !== value)
         : [...panel.selected, value];
+    } else if (act === "cond-template-test") {
+      return templateTest(this, panel);
+    } else if (act === "cond-template-use") {
+      const item = this._draft.items[panel.index];
+      item.only_if = { template: panel.template.trim() };
+      this._changed();
+      this._panel = null;
     } else if (act === "cond-pick") {
       const item = this._draft.items[panel.index];
       item.only_if = { entity_id: value, state: item.only_if?.state || "on" };
@@ -1971,7 +2047,7 @@ class DayBandsCard extends HTMLElement {
     const index = Number(button.dataset.item);
     const item = draft.items[index];
     if (act === "cond-open") {
-      this._panel = { type: "condition", index, search: "" };
+      this._panel = { type: "condition", index, search: "", template: item?.only_if?.template || "", test: null };
     } else if (act === "back") this._leave();
     else if (act === "save") return this._save();
     else if (act === "undo") {
@@ -2020,6 +2096,13 @@ class DayBandsCard extends HTMLElement {
       this.shadowRoot.querySelector(".found").innerHTML = this._conditionList();
       return;
     }
+    if (input.id === "condition-template") {
+      this._panel.template = input.value;
+      this._panel.test = null;
+      this.shadowRoot.querySelector(".tpl-result").innerHTML = "";
+      this.shadowRoot.querySelector('[data-act="cond-template-use"]').disabled = !input.value.trim();
+      return;
+    }
     if (input.id === "group-search") {
       this._panel.search = input.value;
       this.shadowRoot.querySelector(".found").innerHTML = this._groupRows();
@@ -2030,9 +2113,19 @@ class DayBandsCard extends HTMLElement {
       this.shadowRoot.querySelector('[data-act="programs-save"]').disabled = !input.value.trim() || !this._panel.list;
       return;
     }
+    if (input.dataset.var !== undefined && this._draft) {
+      if (setVariable(this._draft.items[Number(input.dataset.item)], input)) {
+        this._changed();
+        this.shadowRoot.querySelector(".foot").hidden = false;
+      }
+      return;
+    }
     if (!this._draft || !["time", "number"].includes(input.type) || !input.value) return;
     const item = this._draft.items[Number(input.dataset.item)];
-    if (input.type === "number") {
+    if (input.dataset.end) {
+      const [hours, minutes] = input.value.split(":").map(Number);
+      item.until.at = hours * 60 + minutes;
+    } else if (input.type === "number") {
       // Half typed or out of range: the last good value stays.
       const duration = typedDuration(input.value);
       if (duration === null) return;
@@ -2170,6 +2263,130 @@ const typesHtml = (hass, choices, active) => {
 };
 
 const ofType = (id, domain) => !domain || id.startsWith(`${domain}.`);
+
+// ----- Values given to a script -----
+
+// What a script asks for, as the control of each value; `values` are those chosen.
+const variablesHtml = (hass, fields, values, extra = "") => {
+  const t = textsOf(hass);
+  const rows = Object.entries(fields).map(([name, field]) => {
+    const selector = field.selector || {};
+    const [kind] = Object.keys(selector);
+    const options = selector[kind] || {};
+    const value = values?.[name];
+    const label = escapeHtml(field.name || name);
+    const hint = field.description ? `<div class="hint">${escapeHtml(field.description)}</div>` : "";
+    const data = `data-var="${escapeHtml(name)}" ${extra}`;
+    const choose = (list, current) =>
+      `<select class="field var" data-kind="select" ${data}><option value="">${escapeHtml(t.edit.byDefault)}</option>${list
+        .map(([v, l]) => `<option value="${escapeHtml(v)}" ${String(current) === String(v) ? "selected" : ""}>${escapeHtml(l)}</option>`)
+        .join("")}</select>`;
+    let control;
+    if (kind === "boolean") {
+      control = `<input type="checkbox" class="var" data-kind="bool" ${data} ${(value ?? field.default) ? "checked" : ""}>`;
+    } else if (kind === "number") {
+      const unit = options.unit_of_measurement ? ` (${escapeHtml(options.unit_of_measurement)})` : "";
+      control = `<input class="field var" type="number" data-kind="number" ${data} inputmode="decimal" step="${options.step ?? "any"}"
+        ${options.min !== undefined ? `min="${options.min}"` : ""} ${options.max !== undefined ? `max="${options.max}"` : ""}
+        placeholder="${escapeHtml(field.default ?? "")}${unit}" value="${value ?? ""}">`;
+    } else if (kind === "select" && Array.isArray(options.options) && !options.multiple) {
+      control = choose(options.options.map((o) => (typeof o === "object" ? [o.value, o.label ?? o.value] : [o, o])), value);
+    } else if (kind === "entity" && !options.multiple) {
+      const domains = [options.domain].flat().filter(Boolean);
+      const ids = Object.keys(hass.states)
+        .filter((id) => !domains.length || domains.includes(id.split(".")[0]))
+        .sort((a, b) => (hass.states[a].attributes.friendly_name || a).localeCompare(hass.states[b].attributes.friendly_name || b))
+        .slice(0, 300);
+      control = choose(ids.map((id) => [id, hass.states[id].attributes.friendly_name || id]), value);
+    } else if (kind === "time" || kind === "date") {
+      control = `<input class="field var" type="${kind}" data-kind="${kind}" ${data} value="${escapeHtml(String(value ?? "").slice(0, kind === "time" ? 5 : 10))}">`;
+    } else {
+      const text = value !== undefined && typeof value !== "string" ? JSON.stringify(value) : value ?? "";
+      control = `<input class="field var" type="text" data-kind="text" ${data} maxlength="255" placeholder="${escapeHtml(field.default ?? "")}" value="${escapeHtml(text)}">`;
+    }
+    return `<label class="bar var-row"><span class="label">${label}${field.required ? " *" : ""}</span>${control}</label>${hint}`;
+  });
+  if (!rows.length) return "";
+  return `<div class="label">${escapeHtml(t.edit.variables)}</div><div class="hint">${escapeHtml(t.edit.variablesHint)}</div>${rows.join("")}`;
+};
+
+// What one control says: nothing (the script's own default) when it is empty.
+const readVariable = (input) => {
+  const { kind } = input.dataset;
+  if (kind === "bool") return input.checked;
+  if (input.value === "") return undefined;
+  if (kind === "number") return Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : undefined;
+  return kind === "time" && input.value.length === 5 ? `${input.value}:00` : input.value;
+};
+
+// Put what a control says in a set of values; true when something changed.
+const setVariable = (holder, input) => {
+  const value = readVariable(input);
+  const name = input.dataset.var;
+  const values = { ...holder.variables };
+  if (value === undefined) delete values[name];
+  else values[name] = value;
+  if (JSON.stringify(values) === JSON.stringify(holder.variables || {})) return false;
+  if (Object.keys(values).length) holder.variables = values;
+  else delete holder.variables;
+  return true;
+};
+
+// The fields of a script, asked once: the card is drawn again when they arrive.
+const fieldsOf = (card, entity) => {
+  card._fields ||= {};
+  if (!(entity in card._fields)) {
+    card._fields[entity] = {};
+    card._hass
+      .callWS({ type: "daybands/script_fields", entity_id: entity })
+      .then((fields) => {
+        card._fields[entity] = fields || {};
+        if (card.isConnected) card._refresh();
+      })
+      .catch(() => {});
+  }
+  return card._fields[entity];
+};
+
+// ----- Condition written as a template -----
+
+// A template in a few words: without its brackets, on one line.
+const templateName = (text, most = 40) => {
+  const plain = String(text).replace(/\{\{-?|-?\}\}|\{%-?|-?%\}/g, " ").replace(/\s+/g, " ").trim();
+  return plain.length > most ? `${plain.slice(0, most - 1)}…` : plain;
+};
+
+// The field to write a template, with its test; `state` holds `template` and `test`.
+const templateHtml = (hass, state) => {
+  const c = textsOf(hass).condition;
+  return `<div class="label">${escapeHtml(c.template)}</div><div class="hint">${escapeHtml(c.templateHint)}</div>
+    <textarea id="condition-template" class="field code" rows="3" spellcheck="false" aria-label="${escapeHtml(c.template)}">${escapeHtml(state.template)}</textarea>
+    <div class="bar"><button class="outline small" data-act="cond-template-test">${escapeHtml(c.templateTest)}</button>
+      <span class="tpl-result" role="status">${templateResultHtml(hass, state.test)}</span></div>
+    <button class="panel-save" data-act="cond-template-use" ${state.template.trim() ? "" : "disabled"}>${escapeHtml(c.templateUse)}</button>
+    <div class="label">${escapeHtml(c.templateOr)}</div>`;
+};
+
+const templateResultHtml = (hass, test) => {
+  const c = textsOf(hass).condition;
+  if (!test) return "";
+  if (test.error && test.result === null) return `<span class="bad">${escapeHtml(test.error)}</span>`;
+  const text = test.result ? c.templateTrue : c.templateFalse;
+  return `<span class="${test.result ? "good" : "bad"}">${escapeHtml(text)}</span>${test.error ? `<span class="hint"> ${escapeHtml(test.error)}</span>` : ""}`;
+};
+
+// Ask the integration what the template gives now, and show it.
+const templateTest = async (card, state) => {
+  const text = state.template.trim();
+  if (!text) return;
+  try {
+    state.test = await card._hass.callWS({ type: "daybands/template_test", template: text });
+  } catch (err) {
+    state.test = { result: null, error: err?.message || "?" };
+  }
+  const slot = card.shadowRoot?.querySelector(".tpl-result");
+  if (slot) slot.innerHTML = templateResultHtml(card._hass, state.test);
+};
 
 class DayBandsCardEditor extends HTMLElement {
   setConfig(config) {
@@ -2390,7 +2607,7 @@ class DayBandsCardEditor extends HTMLElement {
 }
 
 // Shared with the calendar card, which is in its own file.
-DayBandsCard.shared = { DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, typesHtml, ofType, entriesOf, Editor: DayBandsCardEditor };
+DayBandsCard.shared = { DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, typesHtml, ofType, entriesOf, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, Editor: DayBandsCardEditor };
 
 customElements.define("daybands-card", DayBandsCard);
 customElements.define("daybands-card-editor", DayBandsCardEditor);

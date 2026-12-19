@@ -100,3 +100,19 @@ settimanali sia negli eventi di una volta (che ora possono anche iniziare con il
 - *Solo spegni* spegne chiunque l'abbia acceso, con gli stessi tentativi di una fine fascia, ma non durante una fascia.
 - Chi ha una durata massima non può usare *Solo accendi*.
 - Se l'oggetto non è disponibile, *Solo accendi* va perso; *Solo spegni* riprova.
+
+## Valori per gli script (19/12/2026)
+- `variables` su voci ed eventi di script: un dizionario di testi, numeri, sì/no o liste di questi (al più 20 nomi, nomi validi per uno script, testi fino a 255 caratteri). Viene passato a `script.turn_on`.
+- I campi li legge la card dall'integrazione (`daybands/script_fields`), che li prende dalla descrizione del servizio dello script (la chiave è l'`unique_id`, non l'entity id).
+- Valori diversi fanno una voce diversa: la chiave dell'occorrenza porta un hash dei valori.
+- Solo per un oggetto alla volta: con più script che condividono la voce non c'è la sezione.
+
+## Fine a un'ora precisa (19/12/2026)
+- `until: {mode: "time", at: minuti}` su fasce ed eventi: è la prima volta quell'ora dopo l'inizio (stesso giorno, o il giorno dopo; la stessa ora dell'inizio vale 24 ore). Senza scarto.
+- Funziona anche con l'inizio ad alba o tramonto.
+
+## Condizione con template (19/12/2026)
+- `only_if: {template: testo}` al posto di `{entity_id, state}`; testo di al più 1000 caratteri, controllato al salvataggio.
+- Si valuta quando la fascia sta per partire; vero: sì, true, on, enable, 1; falso: no, false, off, disable, 0. Errore o altro = falso, e il motivo resta in `skipped.error`.
+- Solo amministratori: i programmi sono già loro; un evento con template di un non amministratore è rifiutato (`unauthorized`).
+- `daybands/template_test` (admin) per il pulsante Prova. La chiave dell'occorrenza porta un hash del testo.

@@ -24,8 +24,8 @@ Home Assistant does the switching, so it has to be on.
 - **Bands** (on at the start, off at the end): `switch`, `light`, `fan`, `input_boolean`, `valve`.
 - **Runs** (once, at a given time): `script`, `scene`.
 - Fixed times or **sunrise and sunset**, earlier or later; bands can cross midnight.
-- A band ends after a duration, set to the minute, or **until sunrise or sunset**.
-- **Only on** or **only off**: one moment, with nothing undone later.
+- A band ends after a duration, set to the minute, **at a time of day**, or **until sunrise or sunset**.
+- **Switch on** or **switch off** alone: one moment, with nothing undone later.
 - **Only if**: a band starts only if a sensor or a switch is on, or off.
 - **Calendar**: one-off events, also **for more objects at once**, "skip this time", and who else may add them.
   From there administrators also create, change and delete weekly bands.
@@ -105,7 +105,7 @@ In the calendar tap one of its days → **Delete from the weekly schedule** (adm
 leave out a single day there is **Skip this time**.
 
 ### Everything off at night
-Add the lights to the card, choose one, **+ Add**, **Only off**, time 23:30, every day. It switches off also what was
+Add the lights to the card, choose one, **+ Add**, **Switch off**, time 23:30, every day. It switches off also what was
 switched on by hand. With **+ Bands for several objects** you set it once for all the lights.
 
 ### A wall tablet
@@ -235,14 +235,17 @@ The engine acts **only at the start and at the end** of a band: in between it re
 | Overlapping bands | it stays on while at least one asks for it |
 | You change or suspend the schedule during a band | what it had switched on and is no longer wanted is switched off |
 
-### Only on, only off
+### Switch on, switch off
 Besides *On and off*, a band (and an event of the calendar) can do just one of the two, at one time or with the sun.
 
-- **Only on**: what it switches on **stays on** until you, an automation or another schedule switch it off. Who has a
+- **Switch on**: what it switches on **stays on** until you, an automation or another schedule switch it off. Who has a
   longest duration on an object cannot use it there.
-- **Only off**: switches off whatever switched it on. If it is not confirmed, it is tried again, unless a band is
+- **Switch off**: switches off whatever switched it on. If it is not confirmed, it is tried again, unless a band is
   going on at that moment.
 - Scripts and scenes are simply run: they have neither.
+- **Values for a script**: if the script defines `fields`, each run of it (a weekly entry, or a one-off event of the
+  calendar) can be given its own values: numbers, choices, text, yes/no, an object, a time. What is left empty, the
+  script decides with its own default. Not offered when several scripts share an entry.
 
 ### Only if
 Every band, script or scene can have **one condition**: a binary sensor, a helper, a switch, a light or a fan that
@@ -252,9 +255,14 @@ has to be **on** or **off**.
 - What happens to it during the band changes nothing: **water is not stopped if it starts raining**.
 - If the object of the condition is not available, the band is skipped.
 - The card says which band of today was skipped, and why.
-- If you need more than one condition, join them in a Home Assistant sensor.
+- **Template** (administrators): instead of an entity, the condition can be a Home Assistant template that says true
+  or false, like `{{ is_state('sensor.rain', 'off') and states('sensor.mm') | float(0) < 1 }}`. **Test** shows what it
+  gives now. A template that fails, or does not say true or false, counts as false and the card says so.
+  Only an administrator can write one, also in a calendar event.
+- For several conditions, write them in one template (or join them in a Home Assistant sensor).
 
 ### Sunrise and sunset
+- *End time* is the first such time after the start: the same day, or the next if it has already passed.
 - *Until sunrise* is the first sunrise after the start, also on the next day.
 - *Until sunset* is the sunset of the same day: on the days it has already passed at the start, the band does not run.
 - The offset goes up to 12 hours, earlier or later.

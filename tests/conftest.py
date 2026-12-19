@@ -24,6 +24,8 @@ class House:
         self.hass = hass
         self.freezer = freezer
         self.calls: list[str] = []
+        # What the scripts were given, in the order they were run.
+        self.given: list[dict] = []
         self.broken: set[str] = set()
         self.engine: Engine | None = None
         for domain, on, off in (
@@ -39,6 +41,8 @@ class House:
     async def _service(self, call: ServiceCall) -> None:
         entity_id = call.data["entity_id"]
         self.calls.append(f"{call.service} {entity_id}")
+        if "variables" in call.data:
+            self.given.append(call.data["variables"])
         if entity_id in self.broken or call.domain in ("script", "scene"):
             return
         states = {

@@ -24,8 +24,8 @@ settimanale** degli oggetti e un **calendario** per quello che succede giorno pe
 - **A fasce** (acceso all'inizio, spento alla fine): `switch`, `light`, `fan`, `input_boolean`, `valve`.
 - **A orario** (eseguiti una volta): `script`, `scene`.
 - Orari fissi oppure **alba e tramonto**, in anticipo o in ritardo; fasce anche a cavallo della mezzanotte.
-- Una fascia finisce dopo una durata, al minuto, oppure **fino all'alba o al tramonto**.
-- **Solo accendi** o **solo spegni**: un momento solo, senza niente da annullare dopo.
+- Una fascia finisce dopo una durata, al minuto, **a un'ora precisa**, oppure **fino all'alba o al tramonto**.
+- **Accendi** o **Spegni** da soli: un momento solo, senza niente da annullare dopo.
 - **Solo se**: una fascia parte solo se un sensore o un interruttore è acceso, o spento.
 - **Calendario**: eventi di una volta, anche **per più oggetti insieme**, "salta questa volta" e chi altro può aggiungerne.
   Gli amministratori da lì creano, cambiano ed eliminano anche le fasce settimanali.
@@ -107,7 +107,7 @@ Nel calendario tocca uno dei suoi giorni → **Elimina dal programma settimanale
 le settimane; per saltare un giorno solo c'è **Salta questa volta**.
 
 ### Tutto spento la sera
-Aggiungi le luci alla card, scegline una, **+ Aggiungi**, **Solo spegni**, ore 23:30, tutti i giorni. Spegne anche
+Aggiungi le luci alla card, scegline una, **+ Aggiungi**, **Spegni**, ore 23:30, tutti i giorni. Spegne anche
 quello che era stato acceso a mano. Con **+ Fasce per più oggetti** lo fai una volta per tutte le luci.
 
 ### Un tablet a parete
@@ -238,15 +238,18 @@ Il motore agisce **solo all'inizio e alla fine** di una fascia: in mezzo non rip
 | Più fasce sovrapposte | resta acceso finché almeno una lo richiede |
 | Modifichi o sospendi durante una fascia | spegne ciò che aveva acceso e non è più richiesto |
 
-### Solo accendi, solo spegni
+### Accendi, spegni
 Oltre ad *Accendi e spegni*, una fascia (e un evento del calendario) può fare una cosa sola, a un orario o con il
 sole.
 
-- **Solo accendi**: quello che accende **resta acceso** finché non lo spegni tu, un'automazione o un'altra
+- **Accendi**: quello che accende **resta acceso** finché non lo spegni tu, un'automazione o un'altra
   programmazione. Chi su un oggetto ha una durata massima, lì non può usarlo.
-- **Solo spegni**: spegne chiunque l'abbia acceso. Se non ha conferma riprova, a meno che in quel momento non ci sia
+- **Spegni**: spegne chiunque l'abbia acceso. Se non ha conferma riprova, a meno che in quel momento non ci sia
   una fascia in corso.
 - Script e scene si eseguono e basta: non hanno né l'uno né l'altro.
+- **Valori per uno script**: se lo script definisce dei `fields`, a ogni esecuzione (una voce settimanale, o un evento
+  di una volta del calendario) si possono dare valori propri: numeri, scelte, testo, sì/no, un oggetto, un orario. Quello
+  che lasci vuoto lo decide lo script col suo valore predefinito. Non c'è quando più script condividono la voce.
 
 ### Solo se
 Ogni fascia, script o scena può avere **una condizione**: un sensore binario, un helper, un interruttore, una luce o
@@ -256,9 +259,14 @@ un ventilatore che deve essere **acceso** oppure **spento**.
 - Se cambia durante la fascia non succede nulla: **non ferma l'acqua se comincia a piovere**.
 - Se l'oggetto della condizione non è disponibile, la fascia salta.
 - La card dice quale fascia di oggi è saltata e perché.
-- Se servono più condizioni, uniscile in un sensore di Home Assistant.
+- **Template** (amministratori): al posto di un'entità, la condizione può essere un template di Home Assistant che dice
+  vero o falso, per esempio `{{ is_state('sensor.pioggia', 'off') and states('sensor.mm') | float(0) < 1 }}`. **Prova**
+  mostra cosa dà adesso. Un template che dà errore, o che non dice vero o falso, vale falso e la card lo scrive.
+  Lo scrive solo un amministratore, anche in un evento del calendario.
+- Per più condizioni, scrivile in un solo template (oppure uniscile in un sensore di Home Assistant).
 
 ### Alba e tramonto
+- *Ora fine* è la prima volta quell'ora dopo l'inizio: lo stesso giorno, o il giorno dopo se è già passata.
 - *Fino all'alba* è la prima alba dopo l'inizio, anche del giorno dopo.
 - *Fino al tramonto* è quello dello stesso giorno: nei giorni in cui all'inizio è già passato, la fascia non parte.
 - Lo scarto arriva a 12 ore, in anticipo o in ritardo.

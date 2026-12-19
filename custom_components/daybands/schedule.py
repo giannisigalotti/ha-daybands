@@ -5,11 +5,16 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+import hashlib
+import json
+import re
 from typing import Any
 
 from homeassistant.core import HomeAssistant, split_entity_id
+from homeassistant.exceptions import TemplateError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.sun import get_astral_event_date
+from homeassistant.helpers.template import Template
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
@@ -28,6 +33,9 @@ def _check_item(item: dict[str, Any]) -> dict[str, Any]:
             raise vol.Invalid("start must be a time of day in minutes")
     elif not -720 <= item["start"] <= 720:
         raise vol.Invalid("start must be an offset of at most 12 hours")
+    if not item.get("variables") or item["kind"] != "run":
+        # Only what is run has variables; an empty set is nothing.
+        item.pop("variables", None)
     if item["kind"] == "run":
         item["duration"] = 0
         item.pop("until", None)
@@ -44,6 +52,36 @@ def _check_item(item: dict[str, Any]) -> dict[str, Any]:
     return item
 
 
+_VARIABLE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+MAX_VARIABLES = 20
+
+
+def _scalar(value: Any) -> Any:
+    """Check a value a script can be given: text, number or yes/no."""
+    if isinstance(value, bool | int | float):
+        return value
+    if isinstance(value, str) and len(value) <= 255:
+        return value
+    raise vol.Invalid("a variable is text, a number or yes/no")
+
+
+def _variables(value: Any) -> dict[str, Any]:
+    """Check the values given to a script when it is run."""
+    if not isinstance(value, dict) or len(value) > MAX_VARIABLES:
+        raise vol.Invalid("variables are a list of at most 20 values")
+    result = {}
+    for name, content in value.items():
+        if not isinstance(name, str) or not _VARIABLE_NAME.match(name):
+            raise vol.Invalid(f"{name!r} is not a name a script can use")
+        if isinstance(content, list):
+            if len(content) > MAX_VARIABLES:
+                raise vol.Invalid("a list of values has at most 20")
+            result[name] = [_scalar(v) for v in content]
+        else:
+            result[name] = _scalar(content)
+    return result
+
+
 def _condition_entity(value: str) -> str:
     """Accept the entities that are either on or off."""
     entity_id = cv.entity_id(value)
@@ -52,12 +90,34 @@ def _condition_entity(value: str) -> str:
     return entity_id
 
 
-CONDITION_SCHEMA = vol.Schema(
-    {
-        vol.Required("entity_id"): _condition_entity,
-        vol.Required("state"): vol.In(("on", "off")),
-    }
+MAX_TEMPLATE = 1000
+
+CONDITION_SCHEMA = vol.Any(
+    vol.Schema(
+        {
+            vol.Required("entity_id"): _condition_entity,
+            vol.Required("state"): vol.In(("on", "off")),
+        }
+    ),
+    # A template that is true or false: only an administrator may write it.
+    vol.Schema(
+        {
+            vol.Required("template"): vol.All(
+                str, vol.Strip, vol.Length(min=1, max=MAX_TEMPLATE)
+            )
+        }
+    ),
 )
+
+
+def check_templates(hass: HomeAssistant, items: list[dict[str, Any]]) -> None:
+    """Raise vol.Invalid if a template of a condition cannot be read."""
+    for item in items:
+        if text := (item.get("only_if") or {}).get("template"):
+            try:
+                Template(text, hass).ensure_valid()
+            except TemplateError as err:
+                raise vol.Invalid(f"the template is not valid: {err}") from err
 
 
 # A band switches on and off again, unless it says to do only one of the two.
@@ -65,11 +125,28 @@ ACTION_SCHEMA = vol.In(("on", "off"))
 
 
 # A band may end with the sun instead of lasting a given time.
-UNTIL_SCHEMA = vol.Schema(
-    {
-        vol.Required("mode"): vol.In(("sunrise", "sunset")),
-        vol.Optional("offset", default=0): vol.All(int, vol.Range(min=-720, max=720)),
-    }
+def _check_until(until: dict[str, Any]) -> dict[str, Any]:
+    """Check an end: at a time of day it has that time and no offset."""
+    if until["mode"] == "time":
+        if "at" not in until:
+            raise vol.Invalid("an end at a time of day needs the time")
+        until["offset"] = 0
+    else:
+        until.pop("at", None)
+    return until
+
+
+UNTIL_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Required("mode"): vol.In(("sunrise", "sunset", "time")),
+            vol.Optional("offset", default=0): vol.All(
+                int, vol.Range(min=-720, max=720)
+            ),
+            vol.Optional("at"): vol.All(int, vol.Range(min=0, max=1439)),
+        }
+    ),
+    _check_until,
 )
 
 
@@ -95,6 +172,7 @@ EVENT_SCHEMA = vol.All(
             vol.Optional("until"): UNTIL_SCHEMA,
             vol.Optional("action"): ACTION_SCHEMA,
             vol.Optional("only_if"): CONDITION_SCHEMA,
+            vol.Optional("variables"): _variables,
             vol.Optional("note", default=""): vol.All(str, vol.Length(max=60)),
         }
     )
@@ -114,6 +192,7 @@ ITEM_SCHEMA = vol.All(
             vol.Optional("action"): ACTION_SCHEMA,
             # The item applies only if, when it starts, this is true.
             vol.Optional("only_if"): CONDITION_SCHEMA,
+            vol.Optional("variables"): _variables,
         }
     ),
     _check_item,
@@ -174,6 +253,8 @@ class Occurrence:
     event_id: str | None = None
     # "on" or "off" for what only switches, and so ends when it starts.
     action: str | None = None
+    # What a script is given when it is run.
+    variables: dict[str, Any] | None = None
 
 
 def _start_of(hass: HomeAssistant, item: dict[str, Any], day: date) -> datetime | None:
@@ -199,10 +280,21 @@ def _end_of(
 
     Until sunrise is the first one after the start, whatever the day. Until
     sunset is that of the same day: if it has passed, the item does not apply,
-    or a band from the evening would last until the next one.
+    or a band from the evening would last until the next one. Until a time of
+    day is the first such time after the start.
     """
     if not (until := item.get("until")):
         return start + timedelta(minutes=item["duration"])
+    if until["mode"] == "time":
+        for ahead in range(2):
+            local = datetime.combine(
+                day + timedelta(days=ahead),
+                time(*divmod(until["at"], 60)),
+                tzinfo=dt_util.get_default_time_zone(),
+            )
+            if (end := dt_util.as_utc(local)) > start:
+                return end
+        return None
     for ahead in range(2 if until["mode"] == "sunrise" else 1):
         event = get_astral_event_date(hass, until["mode"], day + timedelta(days=ahead))
         if event and (end := event + timedelta(minutes=until["offset"])) > start:
@@ -242,15 +334,24 @@ def _occurrence(
         return None
     key = f"{item['mode']}:{item['start']}:{item['duration']}"
     if until := item.get("until"):
-        key += f":until={until['mode']}{until['offset']}"
+        key += f":until={until['mode']}{until.get('at', until['offset'])}"
     if action := item.get("action"):
         key += f":{action}"
     if event_id:
         key = f"once:{event_id}:{key}"
     # A different condition makes a different item: it is checked anew.
     if only_if := item.get("only_if"):
-        key += f":{only_if['entity_id']}={only_if['state']}"
-    return Occurrence(f"{key}@{day}", start, end, only_if, event_id, action)
+        if "template" in only_if:
+            digest = hashlib.sha1(only_if["template"].encode()).hexdigest()[:8]
+            key += f":template={digest}"
+        else:
+            key += f":{only_if['entity_id']}={only_if['state']}"
+    variables = item.get("variables") or None
+    if variables:
+        # Different values make a different item, also at the same time.
+        text = json.dumps(variables, sort_keys=True)
+        key += f":vars={hashlib.sha1(text.encode()).hexdigest()[:8]}"
+    return Occurrence(f"{key}@{day}", start, end, only_if, event_id, action, variables)
 
 
 def occurrences_between(

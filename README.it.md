@@ -39,8 +39,12 @@ settimanale** degli oggetti e un **calendario** per quello che succede giorno pe
 ## Installazione
 Serve Home Assistant **2026.10 o successivo**.
 
-1. In HACS cerca **Day Bands** e scaricala. Finché non è ancora nell'elenco di HACS, prima apri
-   **⋮ → Repository personalizzati** e aggiungi `https://github.com/giannisigalotti/ha-daybands` come *Integrazione*.
+Il modo più rapido è questo pulsante: apre il repository nel tuo Home Assistant.
+
+[![Apri il repository nel Marketplace del tuo Home Assistant.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=giannisigalotti&repository=ha-daybands&category=integration)
+
+1. Scaricala: con il pulsante qui sopra, oppure cerca **Day Bands** nel Marketplace
+   (Home Assistant 2026.11 o successivo) o in HACS (2026.10).
 2. Riavvia Home Assistant.
 3. **Impostazioni → Dispositivi e servizi → Aggiungi integrazione → Day Bands**. Non c'è nulla da configurare.
 4. Modifica una plancia e aggiungi la card **Day Bands**, la card **Day Bands calendar**, o entrambe.
@@ -293,8 +297,15 @@ un ventilatore che deve essere **acceso** oppure **spento**.
 Togli le card dalle plance, poi l'integrazione da **Dispositivi e servizi**, poi disinstallala da HACS.
 I programmi vengono cancellati con l'integrazione.
 
+## Timer dentro il relè
+Per i relè Tasmota, [Tasmota Timers](https://github.com/giannisigalotti/ha-tasmota-timers) mostra e modifica i timer
+tenuti **dentro il relè**, che continuano a funzionare anche con Home Assistant spento.
+
 ## Problemi e idee
 Apri una [segnalazione](https://github.com/giannisigalotti/ha-daybands/issues).
+
+## Altre integrazioni
+Le altre integrazioni per Home Assistant dello stesso autore sono elencate nel [profilo GitHub](https://github.com/giannisigalotti).
 
 ## Licenza
 MIT

@@ -39,8 +39,12 @@ Home Assistant does the switching, so it has to be on.
 ## Installation
 Home Assistant **2026.10 or later**.
 
-1. In HACS search for **Day Bands** and download it. While it is not in the HACS list yet, first open
-   **⋮ → Custom repositories** and add `https://github.com/giannisigalotti/ha-daybands` with type *Integration*.
+The quickest way is this button: it opens the repository in your Home Assistant.
+
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=giannisigalotti&repository=ha-daybands&category=integration)
+
+1. Download it: with the button above, or search for **Day Bands** in the Marketplace
+   (Home Assistant 2026.11 or later) or in HACS (2026.10).
 2. Restart Home Assistant.
 3. **Settings → Devices & services → Add integration → Day Bands**. There is nothing to configure.
 4. Edit a dashboard and add the **Day Bands** card, the **Day Bands calendar** card, or both.
@@ -289,8 +293,15 @@ has to be **on** or **off**.
 Remove the cards from your dashboards, then the integration from **Devices & services**, then uninstall it from HACS.
 The schedules are deleted with the integration.
 
+## Timers inside the relay
+For Tasmota relays, [Tasmota Timers](https://github.com/giannisigalotti/ha-tasmota-timers) shows and edits the timers
+kept **inside the relay**, which keep working when Home Assistant is off.
+
 ## Problems and ideas
 Open an [issue](https://github.com/giannisigalotti/ha-daybands/issues).
+
+## More integrations
+Other Home Assistant integrations by the same author are listed on the [GitHub profile](https://github.com/giannisigalotti).
 
 ## License
 MIT

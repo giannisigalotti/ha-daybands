@@ -116,3 +116,10 @@ settimanali sia negli eventi di una volta (che ora possono anche iniziare con il
 - Si valuta quando la fascia sta per partire; vero: sì, true, on, enable, 1; falso: no, false, off, disable, 0. Errore o altro = falso, e il motivo resta in `skipped.error`.
 - Solo amministratori: i programmi sono già loro; un evento con template di un non amministratore è rifiutato (`unauthorized`).
 - `daybands/template_test` (admin) per il pulsante Prova. La chiave dell'occorrenza porta un hash del testo.
+
+## Lingue (21/12/2026)
+- Interfaccia in en, it, de, nl, fr, es; la lingua è quella di Home Assistant, con ripiego sull'inglese.
+- Termini come in Home Assistant tradotto: Template (de, nl), Modèle (fr), Plantilla (es); "du" in tedesco, "vous" in francese.
+- `tests/test_texts.py` controlla che ogni lingua abbia tutte le voci delle card, delle notifiche e di `translations/`.
+- I pulsanti di «Cosa fa» vanno a capo tra le parole se non c'è spazio.
+- README solo in inglese e italiano.

@@ -952,7 +952,7 @@ class Engine:
     def _notify(self, entity_id: str, message: str) -> None:
         state = self.hass.states.get(entity_id)
         language = self.hass.config.language
-        texts = NOTIFICATIONS.get(language, NOTIFICATIONS["en"])
+        texts = NOTIFICATIONS.get(language.split("-")[0], NOTIFICATIONS["en"])
         persistent_notification.async_create(
             self.hass,
             texts[message].format(name=state.name if state else entity_id),

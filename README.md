@@ -34,7 +34,8 @@ Home Assistant does the switching, so it has to be on.
 - **Copy** to other objects, with the same times or in sequence, and **saved programs**.
 - Both cards go **side by side** on large screens.
 - Light: no polling, a single timer for the next event.
-- Italian and English, light and dark theme.
+- English, Italian, German, Dutch, French and Spanish, following the language of Home Assistant; light and dark theme.
+  Corrections to the translations are welcome: open an issue.
 
 ## Installation
 Home Assistant **2026.10 or later**.

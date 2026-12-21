@@ -34,7 +34,8 @@ settimanale** degli oggetti e un **calendario** per quello che succede giorno pe
 - **Copia** su altri oggetti, agli stessi orari o in sequenza, e **programmi salvati**.
 - Sugli schermi grandi le due card si dispongono **affiancate**.
 - Leggero: nessun controllo a intervalli, un solo timer per il prossimo evento.
-- Italiano e inglese, tema chiaro e scuro.
+- Inglese, italiano, tedesco, olandese, francese e spagnolo, secondo la lingua di Home Assistant; tema chiaro e scuro.
+  Le correzioni alle traduzioni sono benvenute: apri una issue.
 
 ## Installazione
 Serve Home Assistant **2026.10 o successivo**.

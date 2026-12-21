@@ -48,4 +48,20 @@ NOTIFICATIONS = {
         "left_off": "{name} era stato acceso da Day Bands ed è risultato spento durante la fascia. È stato lasciato spento.",
         "stuck_on": "Non è stato possibile spegnere {name}. Controllalo: si riproverà quando torna in linea.",
     },
+    "de": {
+        "left_off": "{name} wurde von Day Bands eingeschaltet und während seines Zeitfensters ausgeschaltet vorgefunden. Es bleibt aus.",
+        "stuck_on": "{name} konnte nicht ausgeschaltet werden. Bitte prüfen: es wird erneut versucht, wenn es wieder online ist.",
+    },
+    "nl": {
+        "left_off": "{name} was door Day Bands aangezet en bleek tijdens zijn tijdvak uit te staan. Het is uit gelaten.",
+        "stuck_on": "{name} kon niet worden uitgezet. Controleer het: het wordt opnieuw geprobeerd als het weer online is.",
+    },
+    "fr": {
+        "left_off": "{name} avait été allumé par Day Bands et a été trouvé éteint pendant sa plage. Il a été laissé éteint.",
+        "stuck_on": "Impossible d'éteindre {name}. Vérifiez-le : un nouvel essai sera fait quand il sera de nouveau en ligne.",
+    },
+    "es": {
+        "left_off": "{name} lo había encendido Day Bands y se encontró apagado durante su franja. Se ha dejado apagado.",
+        "stuck_on": "No se pudo apagar {name}. Revísalo: se volverá a intentar cuando vuelva a estar en línea.",
+    },
 }

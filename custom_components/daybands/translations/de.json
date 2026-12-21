@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Day Bands",
+        "description": "Plane jedes Objekt von Home Assistant mit Zeitfenstern."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Bereits eingerichtet. Nur eine Konfiguration ist möglich."
+    }
+  }
+}

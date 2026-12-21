@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Day Bands",
+        "description": "Plan elk object van Home Assistant met tijdvakken."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Al geconfigureerd. Er is maar één configuratie mogelijk."
+    }
+  }
+}

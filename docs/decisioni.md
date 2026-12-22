@@ -123,3 +123,52 @@ settimanali sia negli eventi di una volta (che ora possono anche iniziare con il
 - `tests/test_texts.py` controlla che ogni lingua abbia tutte le voci delle card, delle notifiche e di `translations/`.
 - I pulsanti di «Cosa fa» vanno a capo tra le parole se non c'è spazio.
 - README solo in inglese e italiano.
+
+## Termostati e climatizzatori (22/12/2026)
+Richiesta di un utente: programmare anche le entità `climate`. Disegno in `docs/design/clima.png`.
+
+**Idea:** non un ramo speciale nel motore, ma un **valore** sulla fascia e un piccolo **adattatore per dominio**
+(cosa vuol dire acceso, come si accende a un valore, come si spegne). Oggi `_is_on` e `_call` hanno già il caso
+`valve`: diventano una tabella. Domani luminosità, posizione delle tapparelle o `input_number` si aggiungono lì.
+
+**Dati**
+- Voci ed eventi di un `climate`: `target: {temperature, hvac_mode}`; la modalità è facoltativa se il
+  dispositivo ne ha una sola. Limiti, passo e unità dal dispositivo, controllati quando si applica.
+- Programma di un `climate`: `rest: {mode: "off"}` (predefinito) oppure `{mode: "temperature", temperature}`.
+- Il valore fa parte della chiave dell'occorrenza, come le `variables` degli script.
+
+**Comportamento**
+- Inizio fascia: `climate.set_temperature` con `hvac_mode` e `temperature`. Acceso = modalità diversa da `off`.
+- Fine fascia: la regola «fuori dalle fasce»: `climate.turn_off` oppure `set_temperature` a riposo.
+- *Imposta* (l'attuale «Accendi»): porta a un valore senza fine. *Spegni*: come oggi.
+- Fasce sovrapposte: vale quella cominciata per ultima; quando finisce si torna a quella ancora in corso.
+- A metà fascia non si tocca nulla: spento a mano = fascia interrotta (come oggi);
+  temperatura cambiata a mano = rispettata fino alla fine della fascia.
+- Riavvio, non disponibile, tentativi e notifiche: come le altre fasce.
+- Solo termostati con una temperatura singola; quelli che hanno solo l'intervallo (min/max) in questa versione
+  si accendono e spengono senza temperatura.
+
+**Card**
+- Settimanale: «Cosa fa» diventa Fascia / Imposta / Spegni; righe Modalità e Temperatura; riquadro
+  «Fuori dalle fasce» sotto il nome; la temperatura nella barra e nel testo; colore della barra dalla modalità.
+- Calendario: riquadro «Per i termostati» se tra gli oggetti ce n'è almeno uno; con più termostati, solo le
+  modalità comuni. Gli altri oggetti fanno come sempre.
+
+**Passi**
+1. Adattatori per dominio al posto di `_is_on` e `_call`, senza cambiare comportamento (test verdi).
+2. Schema: dominio `climate`, `target`, `rest`; validazione e test.
+3. Motore: inizio, fine, riposo, sovrapposizioni, interventi a mano, riavvio; test.
+4. Card settimanale (editor, barre, testo, riquadro riposo).
+5. Calendario (riquadro termostati, programma settimanale accanto).
+6. Testi in tutte e sei le lingue, README en/it, schermate.
+7. Prova a casa con un termostato virtuale (`generic_thermostat` su un `input_boolean` e un sensore) e,
+   se Gianni vuole, con un climatizzatore vero. Poi release 0.6.0, col suo via.
+
+**Come è stato fatto** (rispetto al disegno)
+- `devices.py`: `is_on`, `switch`, `set_to`, `run`. `set_to` usa `set_temperature` (con `hvac_mode`), o
+  `set_hvac_mode` se c'è solo la modalità, o `turn_on`.
+- `target` è accettato su ogni fascia e `rest` su ogni programma, ma li usa solo un `climate`: così un programma
+  condiviso fra un termostato e una luce resta uguale per tutti.
+- Un termostato non disponibile alla fine di una fascia resta «del motore» e va a riposo quando torna.
+- Temperatura dentro la barra solo nella vista Giorno (barra più alta per i termostati); in Settimana solo il colore.
+- «Fuori dalle fasce» è un riquadro sempre aperto sotto il nome. In tedesco il pulsante è «Aus»: «Ausschalten» non ci stava.

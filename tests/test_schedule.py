@@ -28,7 +28,7 @@ def test_defaults() -> None:
 @pytest.mark.parametrize(
     ("entity_id", "item"),
     [
-        ("climate.a", band("09:00", 10)),
+        ("cover.a", band("09:00", 10)),
         ("script.a", band("09:00", 10)),
         ("light.a", run("09:00")),
         ("light.a", band("09:00", 0)),

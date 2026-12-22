@@ -22,6 +22,7 @@ Home Assistant does the switching, so it has to be on.
 
 ## Features
 - **Bands** (on at the start, off at the end): `switch`, `light`, `fan`, `input_boolean`, `valve`.
+- **Thermostats** (`climate`): a temperature and a mode for each band, off or a rest temperature outside of them.
 - **Runs** (once, at a given time): `script`, `scene`.
 - Fixed times or **sunrise and sunset**, earlier or later; bands can cross midnight.
 - A band ends after a duration, set to the minute, **at a time of day**, or **until sunrise or sunset**.
@@ -97,6 +98,15 @@ It is one event: change, skip or delete it for all of them. Each object is still
 ### Not tonight
 Tap the event in the calendar → **Skip this time**. The weekly schedule is not touched, everybody sees who skipped it,
 and it can be undone.
+
+### Heating: warm when you are home, lower the rest of the time
+Add `climate.living_room` to the card, open it and in **Outside of bands** choose **Temperature**, 17°. Then
+**+ Add**: 06:30 for 120 minutes, **Heat**, 21°, Monday to Friday; another at 17:00 for 330 minutes at 20.5°.
+
+<p>
+  <img src="https://raw.githubusercontent.com/giannisigalotti/ha-daybands/main/docs/images/climate-day-en.png" width="260" alt="Thermostats in the day view">
+  <img src="https://raw.githubusercontent.com/giannisigalotti/ha-daybands/main/docs/images/climate-edit-en.png" width="260" alt="A band of a thermostat">
+</p>
 
 ### A script at 23:00 on weeknights
 Add `script.good_night` to the card, **+ Add**, time 23:00, days Monday to Thursday and Sunday.
@@ -251,6 +261,19 @@ Besides *On and off*, a band (and an event of the calendar) can do just one of t
 - **Values for a script**: if the script defines `fields`, each run of it (a weekly entry, or a one-off event of the
   calendar) can be given its own values: numbers, choices, text, yes/no, an object, a time. What is left empty, the
   script decides with its own default. Not offered when several scripts share an entry.
+
+### Thermostats
+A band of a `climate` entity sets a **mode** (only those the thermostat has) and a **temperature** (with its own
+step, limits and unit). For a thermostat the buttons are **Band**, **Set** (to a temperature, with no end) and
+**Switch off**.
+
+- **Outside of bands**, one rule for each thermostat: **Off** (the default), or a **rest temperature**, applied when
+  a band ends.
+- At the start of a band the thermostat is set **also if it was on already**: the band decides the temperature.
+- A temperature **changed by hand** during a band is kept until the band ends; switched off by hand, it stays off.
+- **Overlapping bands**: the one that started last wins; when it ends, the other one is applied again.
+- Thermostats with only a range (low and high) are just switched on and off.
+- In an event of the calendar with thermostats and other objects, the temperature goes to the thermostats only.
 
 ### Only if
 Every band, script or scene can have **one condition**: a binary sensor, a helper, a switch, a light or a fan that

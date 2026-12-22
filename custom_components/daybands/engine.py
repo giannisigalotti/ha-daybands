@@ -19,13 +19,12 @@ from typing import Any
 import uuid
 
 from homeassistant.components import persistent_notification
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import (
     CALLBACK_TYPE,
     Event,
     EventStateChangedData,
     HomeAssistant,
-    State,
     callback,
     split_entity_id,
 )
@@ -39,6 +38,7 @@ from homeassistant.helpers.template import Template
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
+from . import devices
 from .const import (
     DOMAIN,
     MAX_DAYS_AHEAD,
@@ -51,6 +51,7 @@ from .const import (
     STORAGE_KEY,
     STORAGE_VERSION,
 )
+from .devices import Call, run, set_to, switch
 from .presets import Presets
 from .schedule import (
     Occurrence,
@@ -69,9 +70,6 @@ _LOGGER = logging.getLogger(__name__)
 TEMPLATE_TRUE = frozenset({"true", "yes", "on", "enable", "1"})
 TEMPLATE_FALSE = frozenset({"false", "no", "off", "disable", "0"})
 
-# domain, service, entity_id, and what a script is given
-type Call = tuple[str, str, str, dict[str, Any] | None]
-
 
 @dataclass
 class Memory:
@@ -88,6 +86,8 @@ class Memory:
     # The last item of today left out: {"at", "entity_id", "state"}; for a
     # template, {"at", "entity_id": None, "template": the text, "error": or None}.
     skipped: dict[str, Any] | None = None
+    # What a thermostat was last set to by a band: {"temperature", "hvac_mode"}.
+    target: dict[str, Any] | None = None
 
     @property
     def empty(self) -> bool:
@@ -104,25 +104,12 @@ class Memory:
         )
 
 
-def _is_on(state: State | None) -> bool | None:
-    """On, off, or None when it cannot be told."""
-    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-        return None
-    if state.domain == "valve":
-        return state.state in ("open", "opening")
-    return state.state == "on"
+def _climate(entity_id: str) -> bool:
+    return split_entity_id(entity_id)[0] == "climate"
 
 
 def _local_date(moment: str) -> str:
     return dt_util.as_local(datetime.fromisoformat(moment)).date().isoformat()
-
-
-def _call(entity_id: str, on: bool) -> Call:
-    """Service that switches an entity."""
-    domain = split_entity_id(entity_id)[0]
-    if domain == "valve":
-        return domain, "open_valve" if on else "close_valve", entity_id, None
-    return domain, "turn_on" if on else "turn_off", entity_id, None
 
 
 def store_of(hass: HomeAssistant) -> Store[dict[str, Any]]:
@@ -478,6 +465,7 @@ class Engine:
         changed = {
             "enabled": program["enabled"],
             "always_off": program["always_off"],
+            **({"rest": program["rest"]} if "rest" in program else {}),
             "items": items,
         }
         # A program with nothing in it is not worth keeping.
@@ -571,6 +559,7 @@ class Engine:
                         "end": o.end.isoformat(),
                         "only_if": o.only_if,
                         "action": o.action,
+                        "target": o.target,
                         "event_id": o.event_id,
                         "event": event,
                         "group": None
@@ -597,8 +586,8 @@ class Engine:
 
     async def _async_state_changed(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data["entity_id"]
-        old = _is_on(event.data["old_state"])
-        new = _is_on(event.data["new_state"])
+        old = devices.is_on(event.data["old_state"])
+        new = devices.is_on(event.data["new_state"])
         if old == new or (memory := self.memory.get(entity_id)) is None:
             return
         if old and new is False and memory.owned:
@@ -610,6 +599,7 @@ class Engine:
     def _release(memory: Memory) -> None:
         """Give up an entity until its bands in progress are over."""
         memory.owned = False
+        memory.target = None
         for band in memory.bands.values():
             if band["status"] != "skip":
                 band["status"] = "hand"
@@ -747,7 +737,7 @@ class Engine:
         memory.skipped = {
             "at": occurrence.start.isoformat(),
             "entity_id": entity_id,
-            "state": STATE_UNAVAILABLE if _is_on(state) is None else state.state,
+            "state": STATE_UNAVAILABLE if devices.is_on(state) is None else state.state,
         }
 
     def _do_runs(
@@ -759,8 +749,7 @@ class Engine:
         calls: list[Call],
     ) -> None:
         for occurrence in self._due(entity_id, memory, found, now):
-            domain = split_entity_id(entity_id)[0]
-            calls.append((domain, "turn_on", entity_id, occurrence.variables))
+            calls.append(run(entity_id, occurrence.variables))
 
     def _do_switches(
         self,
@@ -773,7 +762,7 @@ class Engine:
     ) -> None:
         """Do what only switches on or off, leaving nothing to be undone later."""
         for occurrence in self._due(entity_id, memory, found, now):
-            is_on = _is_on(self.hass.states.get(entity_id))
+            is_on = devices.is_on(self.hass.states.get(entity_id))
             in_band = any(
                 o.start <= now < o.end
                 and memory.bands.get(o.key, {}).get("status") != "skip"
@@ -784,10 +773,15 @@ class Engine:
                 # A band still going on switches off at its end as usual.
                 if not in_band:
                     memory.owned = False
-                if is_on is not True:
-                    calls.append(_call(entity_id, True))
+                    memory.target = None
+                if _climate(entity_id) and occurrence.target:
+                    # A thermostat is set also when it is on already.
+                    calls.append(set_to(entity_id, occurrence.target))
+                elif is_on is not True:
+                    calls.append(switch(entity_id, True))
                 continue
             memory.owned = False
+            memory.target = None
             # A band that could not start yet is not to start any more.
             for band in memory.bands.values():
                 if band["status"] == "wait":
@@ -799,7 +793,7 @@ class Engine:
             if not in_band:
                 memory.off = {"since": now.isoformat(), "checks": 0}
             if is_on is not None:
-                calls.append(_call(entity_id, False))
+                calls.append(switch(entity_id, False))
 
     def _due(
         self,
@@ -833,7 +827,7 @@ class Engine:
         check: bool,
         calls: list[Call],
     ) -> None:
-        is_on = _is_on(self.hass.states.get(entity_id))
+        is_on = devices.is_on(self.hass.states.get(entity_id))
         active = {o.key: o for o in found if o.start <= now < o.end}
 
         for occurrence in found:
@@ -885,24 +879,68 @@ class Engine:
                 "end": active[key].end.isoformat(),
                 "status": "wait" if is_on is None else "on",
             }
+        # The band that started last says what a thermostat is set to.
+        wanted = None
+        if _climate(entity_id) and active:
+            latest = max(active.values(), key=lambda o: (o.start, o.key))
+            wanted = latest.target or None
         if new and is_on is not None:
-            # What was already on stays with whoever switched it on, unless it is
-            # still on because the engine could not switch it off.
-            if is_on is False or memory.off:
+            if wanted:
+                # A thermostat is the engine's once a band sets it, also if it
+                # was on already: the band decides the temperature.
                 memory.owned = True
-            if is_on is False:
-                calls.append(_call(entity_id, True))
+                memory.target = wanted
+                calls.append(set_to(entity_id, wanted))
+            else:
+                # What was already on stays with whoever switched it on, unless
+                # it is still on because the engine could not switch it off.
+                if is_on is False or memory.off:
+                    memory.owned = True
+                if is_on is False:
+                    calls.append(switch(entity_id, True))
             memory.off = None
+        elif finished and wanted and memory.owned and is_on and wanted != memory.target:
+            # Of two bands one over the other, the first ended: back to the
+            # other one. What was changed by hand in between is left.
+            memory.target = wanted
+            calls.append(set_to(entity_id, wanted))
         if new:
             memory.skipped = None
 
-        always_off = self.programs.get(entity_id, {}).get("always_off")
+        program = self.programs.get(entity_id, {})
+        always_off = program.get("always_off")
+        rest = program.get("rest") if _climate(entity_id) else None
         if not active and (memory.owned or (finished and always_off)):
+            if rest:
+                self._rest(entity_id, memory, rest, is_on, calls)
+                return
             memory.owned = False
+            memory.target = None
             if is_on is not False:
                 memory.off = {"since": now.isoformat(), "checks": 0}
             if is_on is not None:
-                calls.append(_call(entity_id, False))
+                calls.append(switch(entity_id, False))
+
+    @staticmethod
+    def _rest(
+        entity_id: str,
+        memory: Memory,
+        rest: dict[str, Any],
+        is_on: bool | None,
+        calls: list[Call],
+    ) -> None:
+        """Bring a thermostat to its temperature outside of bands."""
+        if is_on is None:
+            # Done when it comes back: it stays the engine's until then.
+            return
+        mode = (memory.target or {}).get("hvac_mode")
+        memory.owned = False
+        memory.target = None
+        if is_on:
+            target = {"temperature": rest["temperature"]}
+            calls.append(
+                set_to(entity_id, {**target, **({"hvac_mode": mode} if mode else {})})
+            )
 
     def _follow_off(
         self,
@@ -928,7 +966,7 @@ class Engine:
                 self._notify(entity_id, "stuck_on")
                 due = False
         if is_on is not None and (due or check):
-            calls.append(_call(entity_id, False))
+            calls.append(switch(entity_id, False))
 
     @staticmethod
     def _next_check(memory: Memory) -> datetime:
@@ -965,11 +1003,9 @@ class Engine:
         domain: str,
         service: str,
         entity_id: str,
-        variables: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
     ) -> None:
-        data: dict[str, Any] = {"entity_id": entity_id}
-        if variables:
-            data["variables"] = variables
+        data = {**(data or {}), "entity_id": entity_id}
         try:
             await self.hass.services.async_call(domain, service, data, blocking=True)
         except Exception:

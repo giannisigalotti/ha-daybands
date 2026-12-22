@@ -22,6 +22,7 @@ settimanale** degli oggetti e un **calendario** per quello che succede giorno pe
 
 ## Cosa fa
 - **A fasce** (acceso all'inizio, spento alla fine): `switch`, `light`, `fan`, `input_boolean`, `valve`.
+- **Termostati** (`climate`): una temperatura e una modalità per ogni fascia, spento o una temperatura di riposo fuori.
 - **A orario** (eseguiti una volta): `script`, `scene`.
 - Orari fissi oppure **alba e tramonto**, in anticipo o in ritardo; fasce anche a cavallo della mezzanotte.
 - Una fascia finisce dopo una durata, al minuto, **a un'ora precisa**, oppure **fino all'alba o al tramonto**.
@@ -98,6 +99,15 @@ conto suo.
 ### Stasera no
 Tocca l'evento nel calendario → **Salta questa volta**. Il programma settimanale non cambia, si vede chi l'ha
 saltato e si può annullare.
+
+### Riscaldamento: caldo quando sei in casa, più basso il resto del tempo
+Aggiungi `climate.soggiorno` alla card, aprilo e in **Fuori dalle fasce** scegli **Temperatura**, 17°. Poi
+**+ Aggiungi**: 06:30 per 120 minuti, **Caldo**, 21°, da lunedì a venerdì; un'altra alle 17:00 per 330 minuti a 20,5°.
+
+<p>
+  <img src="https://raw.githubusercontent.com/giannisigalotti/ha-daybands/main/docs/images/climate-day-it.png" width="260" alt="Termostati nella vista Giorno">
+  <img src="https://raw.githubusercontent.com/giannisigalotti/ha-daybands/main/docs/images/climate-edit-it.png" width="260" alt="Una fascia di un termostato">
+</p>
 
 ### Uno script alle 23 nelle sere lavorative
 Aggiungi `script.buonanotte` alla card, **+ Aggiungi**, ora 23:00, giorni da lunedì a giovedì e domenica.
@@ -255,6 +265,19 @@ sole.
 - **Valori per uno script**: se lo script definisce dei `fields`, a ogni esecuzione (una voce settimanale, o un evento
   di una volta del calendario) si possono dare valori propri: numeri, scelte, testo, sì/no, un oggetto, un orario. Quello
   che lasci vuoto lo decide lo script col suo valore predefinito. Non c'è quando più script condividono la voce.
+
+### Termostati
+Una fascia di un `climate` imposta una **modalità** (solo quelle che il termostato ha) e una **temperatura** (con il suo
+passo, i suoi limiti e la sua unità). Per un termostato i pulsanti sono **Fascia**, **Imposta** (una temperatura, senza
+fine) e **Spegni**.
+
+- **Fuori dalle fasce**, una regola per termostato: **Spento** (all'inizio), oppure una **temperatura di riposo**, che si
+  applica quando finisce una fascia.
+- All'inizio di una fascia il termostato viene impostato **anche se era già acceso**: la temperatura la decide la fascia.
+- Una temperatura **cambiata a mano** durante la fascia resta fino alla fine; spento a mano, resta spento.
+- **Fasce sovrapposte**: vale quella cominciata per ultima; quando finisce si torna all'altra.
+- I termostati che hanno solo un intervallo (minima e massima) si accendono e si spengono soltanto.
+- In un evento del calendario con termostati e altri oggetti, la temperatura va solo ai termostati.
 
 ### Solo se
 Ogni fascia, script o scena può avere **una condizione**: un sensore binario, un helper, un interruttore, una luce o

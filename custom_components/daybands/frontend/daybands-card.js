@@ -10,6 +10,7 @@ const DOMAINS = {
   valve: { color: "#4fb3ff", icon: "mdi:water" },
   script: { color: "#b39ddb", icon: "mdi:play" },
   scene: { color: "#b39ddb", icon: "mdi:palette" },
+  climate: { color: "#ff8a3d", icon: "mdi:thermostat" },
 };
 const RUN_DOMAINS = ["script", "scene"];
 // What a condition can look at: things that are on or off. Sensors come first.
@@ -44,6 +45,25 @@ const TEXTS = {
     skippedTemplate: (time, error) => (error ? `Skipped at ${time}: the template does not work (${error})` : `Skipped at ${time}: the template is false`),
     states: { on: "on", off: "off", unavailable: "not available" },
     ifText: (name, state) => `if ${name} is ${state}`,
+    climate: {
+      at: "at",
+      decimal: ".",
+      mode: "Mode",
+      modes: { heat: "Heat", cool: "Cool", heat_cool: "Heat/cool", auto: "Auto", dry: "Dry", fan_only: "Fan" },
+      temperature: "Temperature",
+      action: { both: "Band", on: "Set", off: "Switch off" },
+      onHint: "It is set to this and left so, with no end.",
+      bothHint: "At the end it follows the rule for outside of bands.",
+      rest: "Outside of bands",
+      restOff: "Off",
+      restTemperature: "Temperature",
+      restValue: "Rest",
+      restHint: "Applied when a band ends. During a band the thermostat stays as you leave it: a temperature changed by hand is kept until the band ends.",
+      restText: "outside of bands",
+      forThermostats: "For the thermostats",
+      calendarHint: "The other objects are switched on and off as usual. At the end the thermostat follows its rule for outside of bands.",
+      noTemperature: "This thermostat has no single temperature: it is only switched on and off.",
+    },
     action: {
       title: "What it does",
       both: "On and off",
@@ -190,7 +210,7 @@ const TEXTS = {
     howToChoose: "To choose the objects: edit the dashboard, then Edit under this card, then “Objects in this card”.",
     notLoaded: "Add the Day Bands integration first.",
     failed: "Could not read the programs.",
-    types: { all: "All", light: "Lights", switch: "Switches", fan: "Fans", valve: "Valves", input_boolean: "Helpers", script: "Scripts", scene: "Scenes" },
+    types: { all: "All", light: "Lights", switch: "Switches", fan: "Fans", valve: "Valves", input_boolean: "Helpers", script: "Scripts", scene: "Scenes", climate: "Thermostats" },
     editor: {
       title: "Title",
       view: "First view",
@@ -206,6 +226,7 @@ const TEXTS = {
       bands: "bands",
       run: "runs",
       domains: {
+        climate: "thermostat",
         binary_sensor: "binary sensor",
         schedule: "schedule helper",
         switch: "switch",
@@ -246,6 +267,25 @@ const TEXTS = {
     skipped: (time, name, state) => `Saltata alle ${time}: ${name} ${state === "non disponibile" ? "non è" : "è"} ${state === "non disponibile" ? "disponibile" : state}`,
     states: { on: "acceso", off: "spento", unavailable: "non disponibile" },
     ifText: (name, state) => `se ${name} è ${state}`,
+    climate: {
+      at: "a",
+      decimal: ",",
+      mode: "Modalità",
+      modes: { heat: "Caldo", cool: "Freddo", heat_cool: "Caldo/freddo", auto: "Auto", dry: "Deumidifica", fan_only: "Ventola" },
+      temperature: "Temperatura",
+      action: { both: "Fascia", on: "Imposta", off: "Spegni" },
+      onHint: "Lo porta a questo valore e lo lascia così, senza fine.",
+      bothHint: "Alla fine segue la regola «fuori dalle fasce».",
+      rest: "Fuori dalle fasce",
+      restOff: "Spento",
+      restTemperature: "Temperatura",
+      restValue: "Riposo",
+      restHint: "Si applica quando finisce una fascia. In mezzo il termostato resta come lo lasci tu: una temperatura cambiata a mano resta fino alla fine della fascia.",
+      restText: "fuori dalle fasce",
+      forThermostats: "Per i termostati",
+      calendarHint: "Gli altri oggetti si accendono e si spengono come sempre. Alla fine il termostato segue la sua regola «fuori dalle fasce».",
+      noTemperature: "Questo termostato non ha una temperatura singola: si accende e si spegne soltanto.",
+    },
     action: {
       title: "Cosa fa",
       both: "Accendi e spegni",
@@ -392,7 +432,7 @@ const TEXTS = {
     howToChoose: "Per scegliere gli oggetti: Modifica la plancia, poi Modifica sotto questa card, poi «Oggetti di questa card».",
     notLoaded: "Aggiungi prima l'integrazione Day Bands.",
     failed: "Lettura dei programmi non riuscita.",
-    types: { all: "Tutti", light: "Luci", switch: "Interruttori", fan: "Ventole", valve: "Valvole", input_boolean: "Virtuali", script: "Script", scene: "Scene" },
+    types: { all: "Tutti", light: "Luci", switch: "Interruttori", fan: "Ventole", valve: "Valvole", input_boolean: "Virtuali", script: "Script", scene: "Scene", climate: "Termostati" },
     editor: {
       title: "Titolo",
       view: "Vista iniziale",
@@ -408,6 +448,7 @@ const TEXTS = {
       bands: "a fasce",
       run: "si esegue",
       domains: {
+        climate: "termostato",
         binary_sensor: "sensore binario",
         schedule: "helper programma",
         switch: "interruttore",
@@ -448,6 +489,25 @@ const TEXTS = {
     skippedTemplate: (time, error) => (error ? `Übersprungen um ${time}: das Template funktioniert nicht (${error})` : `Übersprungen um ${time}: das Template ist falsch`),
     states: { on: "an", off: "aus", unavailable: "nicht verfügbar" },
     ifText: (name, state) => `wenn ${name} ${state} ist`,
+    climate: {
+      at: "auf",
+      decimal: ",",
+      mode: "Modus",
+      modes: { heat: "Heizen", cool: "Kühlen", heat_cool: "Heizen/Kühlen", auto: "Auto", dry: "Entfeuchten", fan_only: "Lüfter" },
+      temperature: "Temperatur",
+      action: { both: "Zeitfenster", on: "Einstellen", off: "Aus" },
+      onHint: "Wird auf diesen Wert gestellt und bleibt so, ohne Ende.",
+      bothHint: "Am Ende gilt die Regel „Außerhalb der Zeitfenster“.",
+      rest: "Außerhalb der Zeitfenster",
+      restOff: "Aus",
+      restTemperature: "Temperatur",
+      restValue: "Absenkung",
+      restHint: "Gilt, wenn ein Zeitfenster endet. Dazwischen bleibt das Thermostat, wie du es lässt: eine von Hand geänderte Temperatur bleibt bis zum Ende des Zeitfensters.",
+      restText: "außerhalb der Zeitfenster",
+      forThermostats: "Für die Thermostate",
+      calendarHint: "Die anderen Objekte werden wie immer ein- und ausgeschaltet. Am Ende folgt das Thermostat seiner Regel „Außerhalb der Zeitfenster“.",
+      noTemperature: "Dieses Thermostat hat keine einzelne Temperatur: es wird nur ein- und ausgeschaltet.",
+    },
     action: {
       title: "Was es tut",
       both: "Ein und aus",
@@ -594,7 +654,7 @@ const TEXTS = {
     howToChoose: "So wählst du die Objekte: Dashboard bearbeiten, dann Bearbeiten unter dieser Karte, dann „Objekte in dieser Karte“.",
     notLoaded: "Füge zuerst die Integration Day Bands hinzu.",
     failed: "Die Programme konnten nicht gelesen werden.",
-    types: { all: "Alle", light: "Lichter", switch: "Schalter", fan: "Ventilatoren", valve: "Ventile", input_boolean: "Helfer", script: "Skripte", scene: "Szenen" },
+    types: { all: "Alle", light: "Lichter", switch: "Schalter", fan: "Ventilatoren", valve: "Ventile", input_boolean: "Helfer", script: "Skripte", scene: "Szenen", climate: "Thermostate" },
     editor: {
       title: "Titel",
       view: "Erste Ansicht",
@@ -610,6 +670,7 @@ const TEXTS = {
       bands: "Zeitfenster",
       run: "Ausführung",
       domains: {
+        climate: "Thermostat",
         binary_sensor: "Binärsensor",
         schedule: "Zeitplan-Helfer",
         switch: "Schalter",
@@ -650,6 +711,25 @@ const TEXTS = {
     skippedTemplate: (time, error) => (error ? `Overgeslagen om ${time}: de template werkt niet (${error})` : `Overgeslagen om ${time}: de template is onwaar`),
     states: { on: "aan", off: "uit", unavailable: "niet beschikbaar" },
     ifText: (name, state) => `als ${name} ${state} is`,
+    climate: {
+      at: "op",
+      decimal: ",",
+      mode: "Modus",
+      modes: { heat: "Verwarmen", cool: "Koelen", heat_cool: "Verwarmen/koelen", auto: "Auto", dry: "Drogen", fan_only: "Ventilator" },
+      temperature: "Temperatuur",
+      action: { both: "Tijdvak", on: "Instellen", off: "Uitzetten" },
+      onHint: "Wordt op deze waarde gezet en blijft zo, zonder einde.",
+      bothHint: "Aan het einde geldt de regel ‘Buiten de tijdvakken’.",
+      rest: "Buiten de tijdvakken",
+      restOff: "Uit",
+      restTemperature: "Temperatuur",
+      restValue: "Ruststand",
+      restHint: "Geldt wanneer een tijdvak eindigt. Daartussen blijft de thermostaat zoals je hem laat: een met de hand gewijzigde temperatuur blijft tot het einde van het tijdvak.",
+      restText: "buiten de tijdvakken",
+      forThermostats: "Voor de thermostaten",
+      calendarHint: "De andere objecten gaan zoals altijd aan en uit. Aan het einde volgt de thermostaat zijn regel ‘Buiten de tijdvakken’.",
+      noTemperature: "Deze thermostaat heeft geen enkele temperatuur: hij gaat alleen aan en uit.",
+    },
     action: {
       title: "Wat het doet",
       both: "Aan en uit",
@@ -796,7 +876,7 @@ const TEXTS = {
     howToChoose: "Objecten kiezen: bewerk het dashboard, dan Bewerken onder deze kaart, dan “Objecten in deze kaart”.",
     notLoaded: "Voeg eerst de integratie Day Bands toe.",
     failed: "Kon de programma's niet lezen.",
-    types: { all: "Alle", light: "Lampen", switch: "Schakelaars", fan: "Ventilatoren", valve: "Kleppen", input_boolean: "Helpers", script: "Scripts", scene: "Scènes" },
+    types: { all: "Alle", light: "Lampen", switch: "Schakelaars", fan: "Ventilatoren", valve: "Kleppen", input_boolean: "Helpers", script: "Scripts", scene: "Scènes", climate: "Thermostaten" },
     editor: {
       title: "Titel",
       view: "Eerste weergave",
@@ -812,6 +892,7 @@ const TEXTS = {
       bands: "tijdvakken",
       run: "uitvoering",
       domains: {
+        climate: "thermostaat",
         binary_sensor: "binaire sensor",
         schedule: "schema-helper",
         switch: "schakelaar",
@@ -852,6 +933,25 @@ const TEXTS = {
     skippedTemplate: (time, error) => (error ? `Sauté à ${time} : le modèle ne fonctionne pas (${error})` : `Sauté à ${time} : le modèle est faux`),
     states: { on: "allumé", off: "éteint", unavailable: "indisponible" },
     ifText: (name, state) => `si ${name} est ${state}`,
+    climate: {
+      at: "à",
+      decimal: ",",
+      mode: "Mode",
+      modes: { heat: "Chauffage", cool: "Froid", heat_cool: "Chaud/froid", auto: "Auto", dry: "Déshumidification", fan_only: "Ventilation" },
+      temperature: "Température",
+      action: { both: "Plage", on: "Régler", off: "Éteindre" },
+      onHint: "Il est réglé sur cette valeur et reste ainsi, sans fin.",
+      bothHint: "À la fin, la règle « En dehors des plages » s'applique.",
+      rest: "En dehors des plages",
+      restOff: "Éteint",
+      restTemperature: "Température",
+      restValue: "Réduit",
+      restHint: "S'applique à la fin d'une plage. Entre-temps le thermostat reste comme vous le laissez : une température changée à la main est gardée jusqu'à la fin de la plage.",
+      restText: "en dehors des plages",
+      forThermostats: "Pour les thermostats",
+      calendarHint: "Les autres objets s'allument et s'éteignent comme d'habitude. À la fin, le thermostat suit sa règle « En dehors des plages ».",
+      noTemperature: "Ce thermostat n'a pas de température unique : il est seulement allumé et éteint.",
+    },
     action: {
       title: "Ce qu'il fait",
       both: "Allumer et éteindre",
@@ -998,7 +1098,7 @@ const TEXTS = {
     howToChoose: "Pour choisir les objets : modifiez le tableau de bord, puis Modifier sous cette carte, puis « Objets de cette carte ».",
     notLoaded: "Ajoutez d'abord l'intégration Day Bands.",
     failed: "Impossible de lire les programmes.",
-    types: { all: "Tous", light: "Lumières", switch: "Interrupteurs", fan: "Ventilateurs", valve: "Vannes", input_boolean: "Entrées", script: "Scripts", scene: "Scènes" },
+    types: { all: "Tous", light: "Lumières", switch: "Interrupteurs", fan: "Ventilateurs", valve: "Vannes", input_boolean: "Entrées", script: "Scripts", scene: "Scènes", climate: "Thermostats" },
     editor: {
       title: "Titre",
       view: "Première vue",
@@ -1014,6 +1114,7 @@ const TEXTS = {
       bands: "plages",
       run: "exécution",
       domains: {
+        climate: "thermostat",
         binary_sensor: "capteur binaire",
         schedule: "planning",
         switch: "interrupteur",
@@ -1054,6 +1155,25 @@ const TEXTS = {
     skippedTemplate: (time, error) => (error ? `Omitida a las ${time}: la plantilla no funciona (${error})` : `Omitida a las ${time}: la plantilla es falsa`),
     states: { on: "encendido", off: "apagado", unavailable: "no disponible" },
     ifText: (name, state) => `si ${name} está ${state}`,
+    climate: {
+      at: "a",
+      decimal: ",",
+      mode: "Modo",
+      modes: { heat: "Calor", cool: "Frío", heat_cool: "Calor/frío", auto: "Auto", dry: "Deshumidificar", fan_only: "Ventilador" },
+      temperature: "Temperatura",
+      action: { both: "Franja", on: "Ajustar", off: "Apagar" },
+      onHint: "Se pone en este valor y se deja así, sin final.",
+      bothHint: "Al final se aplica la regla «Fuera de las franjas».",
+      rest: "Fuera de las franjas",
+      restOff: "Apagado",
+      restTemperature: "Temperatura",
+      restValue: "Reposo",
+      restHint: "Se aplica cuando termina una franja. Mientras tanto el termostato queda como lo dejes: una temperatura cambiada a mano se mantiene hasta el final de la franja.",
+      restText: "fuera de las franjas",
+      forThermostats: "Para los termostatos",
+      calendarHint: "Los demás objetos se encienden y apagan como siempre. Al final el termostato sigue su regla «Fuera de las franjas».",
+      noTemperature: "Este termostato no tiene una temperatura única: solo se enciende y se apaga.",
+    },
     action: {
       title: "Qué hace",
       both: "Encender y apagar",
@@ -1200,7 +1320,7 @@ const TEXTS = {
     howToChoose: "Para elegir los objetos: edita el panel, luego Editar bajo esta tarjeta, luego «Objetos de esta tarjeta».",
     notLoaded: "Añade primero la integración Day Bands.",
     failed: "No se pudieron leer los programas.",
-    types: { all: "Todos", light: "Luces", switch: "Interruptores", fan: "Ventiladores", valve: "Válvulas", input_boolean: "Ayudantes", script: "Scripts", scene: "Escenas" },
+    types: { all: "Todos", light: "Luces", switch: "Interruptores", fan: "Ventiladores", valve: "Válvulas", input_boolean: "Ayudantes", script: "Scripts", scene: "Escenas", climate: "Termostatos" },
     editor: {
       title: "Título",
       view: "Primera vista",
@@ -1216,6 +1336,7 @@ const TEXTS = {
       bands: "franjas",
       run: "ejecución",
       domains: {
+        climate: "termostato",
         binary_sensor: "sensor binario",
         schedule: "ayudante de horario",
         switch: "interruptor",
@@ -1351,8 +1472,8 @@ const weekRows = (items, sun, today, t) => {
         .map(({ item, from, to, spill }) =>
           JSON.stringify(
             item.mode === "time" && !item.until
-              ? [from, to, item.kind, item.action]
-              : [item.mode, item.start, item.duration, item.kind, Boolean(spill), item.until, item.action],
+              ? [from, to, item.kind, item.action, item.target]
+              : [item.mode, item.start, item.duration, item.kind, Boolean(spill), item.until, item.action, item.target],
           ),
         )
         .sort(),
@@ -1443,17 +1564,23 @@ const statusText = (program, timeZone, t, date = new Date(), nameOf = (id) => id
 
 const percent = (minutes) => `${((minutes / DAY) * 100).toFixed(3)}%`;
 
-const track = (marks, now) => {
+// `look` gives a thermostat's bands the colour of their mode, and with `labels`
+// their temperature where there is room for it.
+const track = (marks, now, look = null, labels = false) => {
   const shapes = marks
     .filter((mark) => mark.from !== null)
-    .map((mark) =>
-      mark.item.kind === "band" && mark.to !== null
-        ? `<i class="band" style="left:${percent(mark.from)};width:${percent(mark.to - mark.from)}"></i>`
-        : `<i class="dot${mark.item.action === "off" ? " hollow" : ""}" style="left:${percent(mark.from)}"></i>`,
-    )
+    .map((mark) => {
+      const seen = look?.(mark.item);
+      const color = seen?.color ? `;--object:${seen.color}` : "";
+      if (mark.item.kind === "band" && mark.to !== null) {
+        const label = labels && seen?.label && mark.to - mark.from >= 75 ? `<b>${escapeHtml(seen.label)}</b>` : "";
+        return `<i class="band" style="left:${percent(mark.from)};width:${percent(mark.to - mark.from)}${color}">${label}</i>`;
+      }
+      return `<i class="dot${mark.item.action === "off" ? " hollow" : ""}" style="left:${percent(mark.from)}${color}"></i>`;
+    })
     .join("");
   const line = now === null ? "" : `<i class="now" style="left:${percent(now)}"></i>`;
-  return `<span class="track">${shapes}${line}</span>`;
+  return `<span class="track${labels && look ? " tall" : ""}">${shapes}${line}</span>`;
 };
 
 const SCALE = `<span class="scale"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></span>`;
@@ -1529,8 +1656,14 @@ const daysText = (days, t) => {
 
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
-// One line for an item: when it starts and how long it lasts.
-const summary = (item, t) => {
+// One line for an item: when it starts, how long it lasts and, for a thermostat,
+// what it is set to.
+const summary = (item, t, climate = false) => {
+  const line = summaryOf(item, t);
+  return climate && item.target && item.action !== "off" ? `${line} · ${targetText(item.target, t)}` : line;
+};
+
+const summaryOf = (item, t) => {
   let when = clock(item.start);
   if (item.mode !== "time") {
     const offset = item.start ? ` ${item.start < 0 ? "−" : "+"}${length(Math.abs(item.start))}` : "";
@@ -1546,9 +1679,10 @@ const summary = (item, t) => {
 };
 
 // What is saved of a program.
-const programOf = ({ enabled, always_off: alwaysOff, items }) => ({
+const programOf = ({ enabled, always_off: alwaysOff, rest, items }) => ({
   enabled,
   always_off: alwaysOff,
+  rest: rest ? { ...rest } : undefined,
   items: structuredClone(items),
 });
 
@@ -1615,6 +1749,55 @@ const conditions = (hass, self, search) => {
     .sort((a, b) => rank(a) - rank(b) || nameOf(a).localeCompare(nameOf(b)));
 };
 
+// ----- Thermostats -----
+
+// The colour of a band of a thermostat, from its mode.
+const MODE_COLORS = { heat: "#ff8a3d", cool: "#4fc3f7", heat_cool: "#6fd39a", auto: "#6fd39a", dry: "#b39ddb", fan_only: "#80deea" };
+const isClimate = (entity) => domainOf(entity) === "climate";
+
+// What the thermostats among some entities accept, all of them: the modes they
+// share, and the temperatures that are right for each.
+const climateOf = (hass, entities) => {
+  const ids = entities.filter(isClimate);
+  if (!ids.length) return null;
+  const all = ids.map((id) => hass.states[id]?.attributes).filter(Boolean);
+  const celsius = !/F/.test(hass.config?.unit_system?.temperature || "°C");
+  const modesOf = (a) => a.hvac_modes || [];
+  const pick = (values, choose, fallback) => (values.length ? choose(...values) : fallback);
+  return {
+    celsius,
+    modes: Object.keys(MODE_COLORS).filter((mode) => all.length && all.every((a) => modesOf(a).includes(mode))),
+    // TARGET_TEMPERATURE among the features: one temperature, not a range.
+    temperature: all.length > 0 && all.every((a) => (a.supported_features ?? 0) & 1),
+    min: pick(all.map((a) => a.min_temp ?? (celsius ? 7 : 45)), Math.max, celsius ? 7 : 45),
+    max: pick(all.map((a) => a.max_temp ?? (celsius ? 35 : 95)), Math.min, celsius ? 35 : 95),
+    step: pick(all.map((a) => a.target_temp_step ?? (celsius ? 0.5 : 1)), Math.max, celsius ? 0.5 : 1),
+  };
+};
+
+const clampTemperature = (info, value) =>
+  Math.min(info.max, Math.max(info.min, Math.round(value / info.step) * info.step));
+
+// What a new band of these thermostats starts with.
+const defaultTarget = (info) => {
+  const target = {};
+  if (info.modes.length) target.hvac_mode = info.modes.includes("heat") ? "heat" : info.modes[0];
+  if (info.temperature) target.temperature = clampTemperature(info, info.celsius ? 20 : 68);
+  return target;
+};
+
+const degrees = (value, t) => `${String(Math.round(value * 10) / 10).replace(".", t.climate.decimal)}°`;
+
+// "21°", or the mode when there is no temperature.
+const targetText = (target, t) =>
+  target.temperature !== undefined ? degrees(target.temperature, t) : t.climate.modes[target.hvac_mode]?.toLowerCase() || "";
+
+const restText = (program, t) => (program?.rest ? `${t.climate.restText} ${degrees(program.rest.temperature, t)}` : "");
+
+// Colour and label of the bands of a thermostat.
+const climateLook = (t) => (item) =>
+  item.target ? { color: MODE_COLORS[item.target.hvac_mode], label: targetText(item.target, t) } : null;
+
 const STYLE = `
   :host { display: block; --db-muted: color-mix(in srgb, var(--primary-text-color) 60%, var(--secondary-text-color));
     --db-surface: color-mix(in srgb, var(--primary-text-color) 6%, var(--card-background-color)); }
@@ -1659,6 +1842,9 @@ const STYLE = `
   .row .dot { top: 0; width: 8px; height: 8px; margin-left: -4px; border-radius: 4px; }
   .dot.hollow { background: var(--card-background-color); border: 2px solid var(--object); }
   .now { top: -4px; bottom: -4px; width: 2px; background: var(--primary-text-color); }
+  .track.tall { height: 14px; border-radius: 7px; }
+  .track.tall .band { border-radius: 7px; overflow: hidden; }
+  .track .band b { display: block; font-style: normal; font-size: 10px; font-weight: 700; line-height: 14px; text-align: center; color: #1c1c1c; white-space: nowrap; }
   .scale { display: flex; justify-content: space-between; font-size: 11px; margin-top: 4px; }
   .week .scale { margin-left: 64px; }
   .note { font-size: 13px; margin-top: 8px; color: var(--warning-color); }
@@ -1968,6 +2154,9 @@ class DayBandsCard extends HTMLElement {
     let times = null;
     let body;
     let empty;
+    const climate = isClimate(entry.entity);
+    const look = climate ? climateLook(t) : null;
+    const rest = climate ? restText(program, t) : "";
     if (this._view === "day") {
       const marks = marksOf(items, day, sun);
       empty = !marks.length;
@@ -1975,19 +2164,22 @@ class DayBandsCard extends HTMLElement {
         ? t.nothing
         : marks
             .map((mark) => {
-              const text = describe(mark, t);
+              let text = describe(mark, t);
+              if (climate && mark.item.target && mark.item.action !== "off") text += ` ${t.climate.at} ${targetText(mark.item.target, t)}`;
               // What runs on from yesterday has already passed its condition.
               return mark.item.only_if && !mark.spill ? `${text}, ${conditionText(mark.item, t, this._stateName)}` : text;
             })
             .join(" · ");
-      body = `<span class="rows">${track(marks, day === now.day ? now.minutes : null)}${SCALE}</span>`;
+      if (rest && !empty) times += ` · ${rest}`;
+      body = `<span class="rows">${track(marks, day === now.day ? now.minutes : null, look, true)}${SCALE}</span>`;
     } else {
       empty = !items.length;
       if (empty) times = t.nothing;
+      else if (rest) times = rest;
       body = `<span class="rows week">${weekRows(items, sun, now.day, t)
         .map(
           (row) => `<span class="row${row.today ? " today" : ""}">
-            <span class="letter" title="${escapeHtml(row.names)}">${escapeHtml(row.label)}</span>${track(row.marks, null)}</span>`,
+            <span class="letter" title="${escapeHtml(row.names)}">${escapeHtml(row.label)}</span>${track(row.marks, null, look)}</span>`,
         )
         .join("")}${SCALE}</span>`;
     }
@@ -2184,9 +2376,10 @@ class DayBandsCard extends HTMLElement {
     const e = t.edit;
     const draft = this._draft;
     const off = draft.saving ? "disabled" : "";
+    const info = climateOf(this._hass, draft.members);
     if (draft.open !== index) {
       return `<button class="row-item" data-act="open" data-item="${index}" aria-expanded="false" ${off}>
-        <span><span class="big">${escapeHtml(summary(item, t))}</span><span class="times">${escapeHtml(this._whenText(item, t))}</span></span>
+        <span><span class="big">${escapeHtml(summary(item, t, Boolean(info)))}</span><span class="times">${escapeHtml(this._whenText(item, t))}</span></span>
         <span class="chevron" aria-hidden="true">›</span></button>`;
     }
     const button = (act, value, pressed, label, extra = "") =>
@@ -2194,16 +2387,33 @@ class DayBandsCard extends HTMLElement {
         pressed === null ? "" : `aria-pressed="${pressed}"`
       } ${extra} ${off}>${escapeHtml(label)}</button>`;
     const action = item.action || "both";
+    // Only thermostats: their buttons say what is done to a thermostat.
+    const thermostats = draft.members.every(isClimate);
+    const words = thermostats ? { ...t.action, ...t.climate.action, onHint: t.climate.onHint, bothHint: t.climate.bothHint } : t.action;
+    const hint = item.action || thermostats ? words[`${action}Hint`] : "";
     const does =
       item.kind === "band"
         ? `<div class="label">${escapeHtml(t.action.title)}</div><div class="choice">${["both", "on", "off"]
-            .map((value) => button("action", value, action === value, t.action[value]))
-            .join("")}</div>${item.action ? `<div class="hint">${escapeHtml(t.action[`${action}Hint`])}</div>` : ""}${
+            .map((value) => button("action", value, action === value, words[value]))
+            .join("")}</div>${hint ? `<div class="hint">${escapeHtml(hint)}</div>` : ""}${
             item.action === "on" && this._draft.members.some((m) => domainOf(m) === "valve") ? `<div class="note">${escapeHtml(t.action.valveHint)}</div>` : ""
           }`
         : "";
     const stepper = (label, act, value) => `<div class="bar"><span class="label">${escapeHtml(label)}</span>
       <span class="stepper">${button(act, -1, null, "−")}<span class="value">${escapeHtml(value)}</span>${button(act, 1, null, "+")}</span></div>`;
+    let target = "";
+    if (info && item.kind === "band" && item.action !== "off") {
+      const value = item.target || {};
+      target =
+        (info.modes.length > 1
+          ? `<div class="label">${escapeHtml(t.climate.mode)}</div><div class="choice">${info.modes
+              .map((mode) => button("hvac", mode, value.hvac_mode === mode, t.climate.modes[mode], 'class="mode"'))
+              .join("")}</div>`
+          : "") +
+        (info.temperature
+          ? stepper(t.climate.temperature, "temperature", value.temperature === undefined ? "—" : degrees(value.temperature, t))
+          : `<div class="hint">${escapeHtml(t.climate.noTemperature)}</div>`);
+    }
     const sunny = item.mode !== "time" || Boolean(item.until) || draft.showModes;
     const modes = sunny
       ? `<div class="label">${escapeHtml(e.start)}</div><div class="choice">${["time", "sunrise", "sunset"]
@@ -2216,9 +2426,10 @@ class DayBandsCard extends HTMLElement {
             <input type="time" data-item="${index}" value="${clock(item.start)}" ${off}></label>`
         : stepper(e.offset, "offset", `${item.start > 0 ? "+" : ""}${item.start}`);
     return `<div class="box">
-      <div class="bar"><button class="big summary" data-act="open" data-item="${index}" aria-expanded="true">${escapeHtml(summary(item, t))}</button>
+      <div class="bar"><button class="big summary" data-act="open" data-item="${index}" aria-expanded="true">${escapeHtml(summary(item, t, Boolean(info)))}</button>
         ${button("remove", "", null, e.remove, 'class="remove"')}</div>
       ${does}
+      ${target}
       ${modes}
       ${start}
       ${
@@ -2270,6 +2481,29 @@ class DayBandsCard extends HTMLElement {
     </div>`;
   }
 
+  // What thermostats do outside of their bands.
+  _restHtml() {
+    const draft = this._draft;
+    const info = climateOf(this._hass, draft.members);
+    if (!info) return "";
+    const t = textsOf(this._hass);
+    const c = t.climate;
+    if (!this._canEdit) return draft.rest ? `<div class="hint">${escapeHtml(capital(restText(draft, t)))}</div>` : "";
+    const off = draft.saving ? "disabled" : "";
+    const button = (act, value, pressed, label) =>
+      `<button data-act="${act}" data-value="${value}" ${pressed === null ? "" : `aria-pressed="${pressed}"`} ${off}>${escapeHtml(label)}</button>`;
+    return `<div class="panel-box rest"><div class="label">${escapeHtml(c.rest)}</div>
+      <div class="choice">${button("rest", "off", !draft.rest, c.restOff)}${
+        info.temperature ? button("rest", "temperature", Boolean(draft.rest), c.restTemperature) : ""
+      }</div>${
+        draft.rest
+          ? `<div class="bar"><span class="label">${escapeHtml(c.restValue)}</span><span class="stepper">${button("rest-temperature", -1, null, "−")}<span class="value">${escapeHtml(
+              degrees(draft.rest.temperature, t),
+            )}</span>${button("rest-temperature", 1, null, "+")}</span></div>`
+          : ""
+      }<div class="hint">${escapeHtml(c.restHint)}</div></div>`;
+  }
+
   _detailHtml() {
     const t = textsOf(this._hass);
     const e = t.edit;
@@ -2312,7 +2546,7 @@ class DayBandsCard extends HTMLElement {
       ? draft.items.map((item, index) => this._itemHtml(item, index)).join("")
       : draft.items
           .map(
-            (item) => `<div class="row-item"><span><span class="big">${escapeHtml(summary(item, t))}</span>
+            (item) => `<div class="row-item"><span><span class="big">${escapeHtml(summary(item, t, members.some(isClimate)))}</span>
               <span class="times">${escapeHtml(this._whenText(item, t))}</span></span></div>`,
           )
           .join("");
@@ -2328,6 +2562,7 @@ class DayBandsCard extends HTMLElement {
       }
       ${this._notes(members)}${admin ? this._effects() : ""}
       ${run ? `<div class="hint">${escapeHtml(e.isRun[domain])}</div>` : ""}
+      ${this._restHtml()}
       ${state ? `<div class="hint status">${escapeHtml(state)}</div>` : ""}
       ${rows || `<div class="hint">${escapeHtml(e.none)}</div>`}
       ${admin ? `<button class="add" data-act="add" ${off}>${escapeHtml(e.add)}</button>` : `<div class="hint">${escapeHtml(e.readOnly)}</div>`}
@@ -2878,7 +3113,10 @@ class DayBandsCard extends HTMLElement {
       if (act === "master") draft.enabled = !draft.enabled;
       else if (act === "always-off") draft.always_off = !draft.always_off;
       else if (act === "add") {
-        draft.open = draft.items.push(newItem(draft.entry.entity.split(".")[0])) - 1;
+        const item = newItem(draft.entry.entity.split(".")[0]);
+        const info = climateOf(this._hass, draft.members);
+        if (info) item.target = defaultTarget(info);
+        draft.open = draft.items.push(item) - 1;
         draft.showModes = false;
       } else if (act === "remove") {
         draft.items.splice(index, 1);
@@ -2891,6 +3129,16 @@ class DayBandsCard extends HTMLElement {
       else if (act === "end") setEnd(item, value);
       else if (act === "end-offset") item.until.offset = Math.max(-720, Math.min(720, item.until.offset + 5 * Number(value)));
       else if (act === "cond-state") item.only_if.state = value;
+      else if (act === "hvac") item.target = { ...item.target, hvac_mode: value };
+      else if (act === "temperature" || act === "rest-temperature") {
+        const info = climateOf(this._hass, draft.members);
+        const holder = act === "temperature" ? (item.target ||= {}) : draft.rest;
+        const from = holder.temperature ?? defaultTarget(info).temperature ?? (info.celsius ? 20 : 68);
+        holder.temperature = clampTemperature(info, from + info.step * Number(value));
+      } else if (act === "rest") {
+        const info = climateOf(this._hass, draft.members);
+        draft.rest = value === "off" ? undefined : { temperature: clampTemperature(info, info.celsius ? 17 : 62) };
+      }
       else if (act === "cond-remove") delete item.only_if;
       this._changed();
     }
@@ -2945,7 +3193,7 @@ class DayBandsCard extends HTMLElement {
     this._changed();
     // No full redraw: it would close the picker.
     this.shadowRoot.querySelector(".foot").hidden = false;
-    this.shadowRoot.querySelector(".summary").textContent = summary(item, textsOf(this._hass));
+    this.shadowRoot.querySelector(".summary").textContent = summary(item, textsOf(this._hass), this._draft.members.some(isClimate));
     const today = this.shadowRoot.querySelector(".end-today");
     if (today) today.textContent = this._endToday(item, textsOf(this._hass));
   }
@@ -3415,7 +3663,7 @@ class DayBandsCardEditor extends HTMLElement {
 }
 
 // Shared with the calendar card, which is in its own file.
-DayBandsCard.shared = { DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, typesHtml, ofType, entriesOf, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, Editor: DayBandsCardEditor };
+DayBandsCard.shared = { DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, typesHtml, ofType, entriesOf, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, MODE_COLORS, isClimate, climateOf, clampTemperature, defaultTarget, degrees, targetText, Editor: DayBandsCardEditor };
 
 customElements.define("daybands-card", DayBandsCard);
 customElements.define("daybands-card-editor", DayBandsCardEditor);

@@ -18,7 +18,14 @@ from homeassistant.helpers.template import Template
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
-from .const import BAND_DOMAINS, CONDITION_DOMAINS, RUN_DOMAINS
+from .const import (
+    BAND_DOMAINS,
+    CONDITION_DOMAINS,
+    HVAC_MODES,
+    MAX_TEMPERATURE,
+    MIN_TEMPERATURE,
+    RUN_DOMAINS,
+)
 
 # Days around today for which occurrences are computed: the past ones cover bands
 # that cross midnight, the future ones a weekly program.
@@ -36,6 +43,9 @@ def _check_item(item: dict[str, Any]) -> dict[str, Any]:
     if not item.get("variables") or item["kind"] != "run":
         # Only what is run has variables; an empty set is nothing.
         item.pop("variables", None)
+    if not item.get("target") or item["kind"] == "run" or item.get("action") == "off":
+        # A value is what something is switched on to.
+        item.pop("target", None)
     if item["kind"] == "run":
         item["duration"] = 0
         item.pop("until", None)
@@ -120,6 +130,23 @@ def check_templates(hass: HomeAssistant, items: list[dict[str, Any]]) -> None:
                 raise vol.Invalid(f"the template is not valid: {err}") from err
 
 
+TEMPERATURE = vol.All(
+    vol.Coerce(float), vol.Range(min=MIN_TEMPERATURE, max=MAX_TEMPERATURE)
+)
+
+# What a thermostat is set to during a band. Other entities ignore it, so that
+# a program shared by a thermostat and a light stays the same for both.
+TARGET_SCHEMA = vol.Schema(
+    {
+        vol.Optional("temperature"): TEMPERATURE,
+        vol.Optional("hvac_mode"): vol.In(HVAC_MODES),
+    }
+)
+
+# What a thermostat does outside of its bands: off, or kept at a temperature.
+REST_SCHEMA = vol.Schema({vol.Required("temperature"): TEMPERATURE})
+
+
 # A band switches on and off again, unless it says to do only one of the two.
 ACTION_SCHEMA = vol.In(("on", "off"))
 
@@ -173,6 +200,7 @@ EVENT_SCHEMA = vol.All(
             vol.Optional("action"): ACTION_SCHEMA,
             vol.Optional("only_if"): CONDITION_SCHEMA,
             vol.Optional("variables"): _variables,
+            vol.Optional("target"): TARGET_SCHEMA,
             vol.Optional("note", default=""): vol.All(str, vol.Length(max=60)),
         }
     )
@@ -193,6 +221,7 @@ ITEM_SCHEMA = vol.All(
             # The item applies only if, when it starts, this is true.
             vol.Optional("only_if"): CONDITION_SCHEMA,
             vol.Optional("variables"): _variables,
+            vol.Optional("target"): TARGET_SCHEMA,
         }
     ),
     _check_item,
@@ -202,6 +231,7 @@ PROGRAM_SCHEMA = vol.Schema(
     {
         vol.Optional("enabled", default=True): bool,
         vol.Optional("always_off", default=False): bool,
+        vol.Optional("rest"): REST_SCHEMA,
         vol.Optional("items", default=list): [ITEM_SCHEMA],
     }
 )
@@ -255,6 +285,8 @@ class Occurrence:
     action: str | None = None
     # What a script is given when it is run.
     variables: dict[str, Any] | None = None
+    # What a thermostat is set to.
+    target: dict[str, Any] | None = None
 
 
 def _start_of(hass: HomeAssistant, item: dict[str, Any], day: date) -> datetime | None:
@@ -351,7 +383,13 @@ def _occurrence(
         # Different values make a different item, also at the same time.
         text = json.dumps(variables, sort_keys=True)
         key += f":vars={hashlib.sha1(text.encode()).hexdigest()[:8]}"
-    return Occurrence(f"{key}@{day}", start, end, only_if, event_id, action, variables)
+    if target := item.get("target") or None:
+        # A new temperature is a new band: it is applied again.
+        text = json.dumps(target, sort_keys=True)
+        key += f":target={hashlib.sha1(text.encode()).hexdigest()[:8]}"
+    return Occurrence(
+        f"{key}@{day}", start, end, only_if, event_id, action, variables, target
+    )
 
 
 def occurrences_between(

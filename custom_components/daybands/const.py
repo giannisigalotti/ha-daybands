@@ -12,7 +12,13 @@ CALENDAR_FILE = "daybands-calendar-card.js"
 CALENDAR_URL = f"/{DOMAIN}/{CALENDAR_FILE}"
 
 # Domains switched on at the start of a band and off at its end.
-BAND_DOMAINS = ("switch", "light", "fan", "input_boolean", "valve")
+BAND_DOMAINS = ("switch", "light", "fan", "input_boolean", "valve", "climate")
+# Modes a band may give a thermostat: "off" is what happens outside of bands.
+HVAC_MODES = ("heat", "cool", "heat_cool", "auto", "dry", "fan_only")
+# Temperatures a band may ask for, in whatever unit the thermostat uses.
+MIN_TEMPERATURE = -50
+MAX_TEMPERATURE = 150
+
 # Domains only run, once, at a given time.
 RUN_DOMAINS = ("script", "scene")
 

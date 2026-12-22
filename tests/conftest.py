@@ -37,6 +37,29 @@ class House:
         ):
             for service in (on, off):
                 hass.services.async_register(domain, service, self._service)
+        for service in ("turn_on", "turn_off", "set_temperature", "set_hvac_mode"):
+            hass.services.async_register("climate", service, self._climate)
+
+    async def _climate(self, call: ServiceCall) -> None:
+        """A thermostat: its state is the mode, the temperature an attribute."""
+        entity_id = call.data["entity_id"]
+        given = " ".join(
+            str(call.data[k]) for k in ("hvac_mode", "temperature") if k in call.data
+        )
+        self.calls.append(f"{call.service} {entity_id} {given}".strip())
+        if entity_id in self.broken:
+            return
+        old = self.hass.states.get(entity_id)
+        mode = old.state if old else "off"
+        temperature = old.attributes.get("temperature") if old else None
+        if call.service == "turn_off":
+            mode = "off"
+        elif call.service == "turn_on":
+            mode = "heat" if mode == "off" else mode
+        else:
+            mode = call.data.get("hvac_mode", "heat" if mode == "off" else mode)
+            temperature = call.data.get("temperature", temperature)
+        self.hass.states.async_set(entity_id, mode, {"temperature": temperature})
 
     async def _service(self, call: ServiceCall) -> None:
         entity_id = call.data["entity_id"]

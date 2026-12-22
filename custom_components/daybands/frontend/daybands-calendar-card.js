@@ -535,6 +535,7 @@ const MOST_TOGETHER = 20;
 const define = (shared) => {
   const { DOMAINS, RUN_DOMAINS, DAY, STYLE, escapeHtml, clock, length, cssColor, nowIn, capital } = shared;
   const { entriesOf, Editor, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, typesHtml, ofType, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, LISTED } = shared;
+  const { MODE_COLORS, isClimate, climateOf, clampTemperature, defaultTarget, degrees, targetText } = shared;
 
   const textsFor = (hass) => TEXTS[(hass?.locale?.language || hass?.language || "en").slice(0, 2)] || TEXTS.en;
 
@@ -676,6 +677,7 @@ const define = (shared) => {
     .menu button.remove { color: var(--error-color); }
     .allow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--db-surface); }
     .allow input.minutes { width: 76px; font-size: 16px; }
+    .label.thermostats { border-top: 1px solid var(--divider-color); padding-top: 12px; font-weight: 600; color: var(--primary-text-color); }
   `;
 
   class DayBandsCalendarCard extends HTMLElement {
@@ -894,6 +896,10 @@ const define = (shared) => {
       const base = textsOf(this._hass);
       const members = this._together(occurrence);
       const parts = [whenText(occurrence, this._hass.config.time_zone, t, date, textsOf(this._hass).action.switches)];
+      // What a thermostat is set to, when it is one.
+      if (occurrence.target && occurrence.action !== "off" && members.some((o) => isClimate(o.entity_id))) {
+        parts[0] += ` ${base.climate.at} ${targetText(occurrence.target, base)}`;
+      }
       if (occurrence.only_if) parts.push(conditionText(occurrence, base, this._stateName));
       if (occurrence.event?.note) parts.push(occurrence.event.note);
       else if (occurrence.event) parts.push(occurrence.event.user_name);
@@ -1086,6 +1092,7 @@ const define = (shared) => {
       const entities = choices.length === 1 ? [choices[0]] : [];
       const page = { type: "form", event_id: null, entities, date: date || now.date, other: false, mode: "time", start: soon, offset: 0, action: "both", until: null, showSun: false, duration: 60, note: "", only_if: null, search: "" };
       this._fit(page);
+      this._aim(page);
       return page;
     }
 
@@ -1108,6 +1115,7 @@ const define = (shared) => {
         note: event.note || "",
         only_if: event.only_if ? { ...event.only_if } : null,
         variables: event.variables ? { ...event.variables } : undefined,
+        target: event.target ? { ...event.target } : undefined,
         search: "",
       };
     }
@@ -1134,6 +1142,41 @@ const define = (shared) => {
       // The values belong to the script they were chosen for.
       page.variables = undefined;
       this._fit(page);
+      this._aim(page);
+    }
+
+    // With a thermostat chosen, a mode and a temperature to start from.
+    _aim(page) {
+      const info = climateOf(this._hass, page.entities);
+      if (!info) return;
+      const target = { ...page.target };
+      if (!info.modes.includes(target.hvac_mode)) delete target.hvac_mode;
+      const start = defaultTarget(info);
+      if (!info.temperature) delete target.temperature;
+      else if (target.temperature !== undefined) target.temperature = clampTemperature(info, target.temperature);
+      page.target = { ...start, ...target };
+    }
+
+    // The mode and the temperature of the thermostats of an event.
+    _targetHtml(page) {
+      const info = climateOf(this._hass, page.entities);
+      if (!info || page.action === "off") return "";
+      const c = textsOf(this._hass).climate;
+      const target = page.target || {};
+      const mixed = !page.entities.every(isClimate);
+      const modes = info.modes.length > 1
+        ? `<div class="label">${escapeHtml(c.mode)}</div>${this._choiceHtml("hvac", info.modes.map((mode) => [mode, c.modes[mode]]), target.hvac_mode)}`
+        : "";
+      const temperature = info.temperature
+        ? `<div class="bar"><span class="label">${escapeHtml(c.temperature)}</span><span class="stepper">
+            <button data-act="temperature" data-value="-1">−</button><span class="value">${escapeHtml(
+              target.temperature === undefined ? "—" : degrees(target.temperature, textsOf(this._hass)),
+            )}</span><button data-act="temperature" data-value="1">+</button></span></div>`
+        : `<div class="hint">${escapeHtml(c.noTemperature)}</div>`;
+      const hint = mixed ? c.calendarHint : page.action === "both" ? c.bothHint : "";
+      return `${mixed ? `<div class="label thermostats">${escapeHtml(c.forThermostats)}</div>` : ""}${modes}${temperature}${
+        hint ? `<div class="hint">${escapeHtml(hint)}</div>` : ""
+      }`;
     }
 
     _choiceList() {
@@ -1280,11 +1323,14 @@ const define = (shared) => {
         : `<button class="link" data-act="cond-open">${escapeHtml(base.condition.add)}</button>`;
       const actions = ["both", "on", "off"].filter((value) => value !== "on" || longest >= DAY);
       const valve = page.entities.some((id) => id.startsWith("valve."));
+      // Only thermostats: the buttons say what is done to a thermostat.
+      const thermostats = page.entities.length > 0 && page.entities.every(isClimate);
+      const words = thermostats ? { ...base.action, ...base.climate.action, onHint: base.climate.onHint } : base.action;
       const does = run
         ? ""
-        : `<div class="label">${escapeHtml(base.action.title)}</div>${this._choiceHtml("action", actions.map((value) => [value, base.action[value]]), page.action)}${
-            page.action === "both" ? "" : `<div class="hint">${escapeHtml(base.action[`${page.action}Hint`])}</div>`
-          }${page.action === "on" && valve ? `<div class="hint">${escapeHtml(base.action.valveHint)}</div>` : ""}`;
+        : `<div class="label">${escapeHtml(base.action.title)}</div>${this._choiceHtml("action", actions.map((value) => [value, words[value]]), page.action)}${
+            page.action === "both" ? "" : `<div class="hint">${escapeHtml(words[`${page.action}Hint`])}</div>`
+          }${page.action === "on" && valve ? `<div class="hint">${escapeHtml(base.action.valveHint)}</div>` : ""}${this._targetHtml(page)}`;
       return `${does}<div class="label">${escapeHtml(t.when)}</div>
         <div class="choice when">${dates}<button data-act="other-date" aria-pressed="${!isQuick}">${escapeHtml(t.date)}</button></div>
         ${isQuick ? "" : `<input id="date" class="field" type="date" min="${today}" value="${page.date}" aria-label="${escapeHtml(t.when)}">`}
@@ -1319,6 +1365,7 @@ const define = (shared) => {
       }
       if (page.only_if) event.only_if = page.only_if;
       if (page.variables && page.entities.length === 1 && first.startsWith("script.")) event.variables = page.variables;
+      if (page.target && page.action !== "off" && page.entities.some(isClimate)) event.target = page.target;
       return event;
     }
 
@@ -1492,6 +1539,12 @@ const define = (shared) => {
         this._page = page.form;
       } else if (act === "cond-state") page.only_if.state = value;
       else if (act === "cond-remove") page.only_if = null;
+      else if (act === "hvac") page.target = { ...page.target, hvac_mode: value };
+      else if (act === "temperature") {
+        const info = climateOf(this._hass, page.entities);
+        const from = page.target?.temperature ?? defaultTarget(info).temperature;
+        page.target = { ...page.target, temperature: clampTemperature(info, from + info.step * Number(value)) };
+      }
       else if (act === "save") {
         const message = { type: "daybands/event_save", event: this._eventOf(page) };
         if (page.event_id) message.event_id = page.event_id;

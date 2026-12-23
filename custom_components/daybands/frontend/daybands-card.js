@@ -1728,17 +1728,30 @@ const typedDuration = (text) => {
   return Number.isInteger(value) && value >= 1 && value <= DAY ? value : null;
 };
 
-// How the duration field shows a duration: minutes under an hour, then hours.
-const durationText = (minutes) => (minutes < 60 ? String(minutes) : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`);
+// A duration from its two boxes, hours and minutes: empty is 0. Null if it is
+// not one, or still half typed.
+const durationFrom = (hours, minutes) => {
+  const h = String(hours).trim();
+  const m = String(minutes).trim();
+  if (!/^\d{0,2}$/.test(h) || !/^\d{0,4}$/.test(m) || (!h && !m)) return null;
+  const value = Number(h || 0) * 60 + Number(m || 0);
+  return value >= 1 && value <= DAY ? value : null;
+};
 
-// The unit beside the field, also while typing: hours once there is a separator.
-const durationUnit = (text, t) => (/[:h.,]/i.test(String(text)) ? t.hours : t.minutes);
+// The two boxes of a duration, hours and minutes, the same in both cards.
+// Both get the number pad of a phone: no separator to type.
+const durationField = (attributes, minutes, t) => {
+  const box = (part, value, label) =>
+    `<input class="minutes ${part}" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-part="${part}" ${attributes}
+      aria-label="${escapeHtml(label)}" value="${value}"><span class="label">${escapeHtml(label)}</span>`;
+  return `<span class="duration">${box("h", Math.floor(minutes / 60), t.hours)}${box("m", minutes % 60, t.minutes)}</span>`;
+};
 
-// The field of a duration, the same in both cards.
-const durationField = (attributes, minutes, t) =>
-  `<input class="minutes" type="text" inputmode="decimal" autocomplete="off" ${attributes} value="${durationText(minutes)}"><span class="label unit">${escapeHtml(
-    durationUnit(durationText(minutes), t),
-  )}</span>`;
+// The minutes of the duration whose box was typed in.
+const typedBoxes = (input) => {
+  const boxes = input.closest(".duration");
+  return durationFrom(boxes.querySelector('[data-part="h"]').value, boxes.querySelector('[data-part="m"]').value);
+};
 
 const newItem = (domain) => {
   const run = RUN_DOMAINS.includes(domain);
@@ -2029,6 +2042,12 @@ const STYLE = `
   .stepper { display: flex; align-items: center; gap: 8px; }
   .stepper button { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--divider-color); font-size: 20px; }
   .value { min-width: 64px; text-align: center; font-size: 20px; font-weight: 700; }
+  .duration { display: inline-flex; align-items: center; gap: 4px; }
+  /* Without room beside it, the label goes on a line of its own. */
+  .bar:has(.duration) { flex-wrap: wrap; }
+  .bar:has(.duration) .stepper { margin-left: auto; }
+  .duration input.minutes.h { width: 44px; }
+  .duration input.minutes.m { width: 52px; }
   input.minutes { font: inherit; font-size: 20px; font-weight: 700; width: 76px; min-height: 44px; box-sizing: border-box; text-align: center;
     color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 12px; -moz-appearance: textfield; }
   input.minutes::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
@@ -2175,6 +2194,8 @@ class DayBandsCard extends HTMLElement {
   // A redraw the user did not ask for must not close a picker or a keyboard.
   _refresh() {
     if (this.shadowRoot?.activeElement?.tagName === "INPUT") return;
+    // Nothing in it changes by itself, and the icon picker would close.
+    if (this._panel?.type === "look") return;
     this._render();
   }
 
@@ -2620,11 +2641,12 @@ class DayBandsCard extends HTMLElement {
       ${
         lasts(item) && !item.until
           ? `<div class="bar"><span class="label">${escapeHtml(e.duration)}</span>
-              <span class="stepper">${button("duration", -1, null, "−")}${durationField(
-                `data-item="${index}" aria-label="${escapeHtml(e.duration)}" ${off}`,
-                item.duration,
-                e,
-              )}${button("duration", 1, null, "+")}</span></div>`
+              <span class="stepper">${button("duration", -1, null, "−")}${durationField(`data-item="${index}" ${off}`, item.duration, e)}${button(
+                "duration",
+                1,
+                null,
+                "+",
+              )}</span></div>`
           : ""
       }
       <div class="week-days">${t.letters
@@ -2908,10 +2930,14 @@ class DayBandsCard extends HTMLElement {
             value="${escapeHtml(look.name || "")}" placeholder="${escapeHtml(haName)}" ${off}>
           <div class="hint">${escapeHtml(l.nameHint(haName))}</div>
           <label class="label" for="look-icon-${index}">${escapeHtml(l.icon)}</label>
-          <div class="icon-field"><span class="icon"><ha-icon data-preview="${index}" icon="${escapeHtml(look.icon || haIcon)}"></ha-icon></span>
+          ${
+            customElements.get("ha-selector")
+              ? `<div class="picker" data-picker="${index}" data-placeholder="${escapeHtml(haIcon)}"></div>`
+              : `<div class="icon-field"><span class="icon"><ha-icon data-preview="${index}" icon="${escapeHtml(look.icon || haIcon)}"></ha-icon></span>
             <input id="look-icon-${index}" class="field" data-look="icon" data-index="${index}" maxlength="100" autocapitalize="off" spellcheck="false"
               value="${escapeHtml(look.icon || "")}" placeholder="${escapeHtml(haIcon)}" ${off}></div>
-          <div class="hint">${escapeHtml(l.iconHint)}</div>
+          <div class="hint">${escapeHtml(l.iconHint)}</div>`
+          }
           <div class="label">${escapeHtml(l.color)}</div>
           <div class="swatches">${swatch("", l.byDefault)}${Object.keys(colors)
             .map((value) => swatch(value, value))
@@ -3299,6 +3325,21 @@ class DayBandsCard extends HTMLElement {
     const ofCard = act.endsWith("-card") || act === "group-new";
     if (ofCard && this._panel?.apply?.running) return;
     if (this._draft) this._draft.auto = false;
+    // The panel of name, icon and colour, which needs to know which object.
+    if (this._panel?.type === "look" && act.startsWith("look-")) {
+      if (act === "look-color") {
+        this._panel.entries[Number(button.dataset.index)].color = value;
+        this._render();
+        return;
+      }
+      if (act === "look-reset") {
+        for (const look of this._panel.entries) Object.assign(look, { name: "", icon: "", color: "" });
+        this._render();
+        return;
+      }
+      if (act === "look-save") return this._saveLooks();
+      return;
+    }
     if (this._panel && !ofCard) return this._panelAct(act, value);
     if (act !== "always-off") this._menu = false;
     if (act === "group-new") {
@@ -3319,21 +3360,13 @@ class DayBandsCard extends HTMLElement {
         const { name, icon, color } = ownLook(this._data.looks, this._entries.find((e) => e.entity === entity) || { entity });
         return { entity, name: name || "", icon: icon || "", color: color || "" };
       });
-      this._panel = { type: "look", entries, saving: false, failed: false };
+      const panel = { type: "look", entries, saving: false, failed: false };
+      this._panel = panel;
       this._render();
+      // The picker of Home Assistant, as soon as it is there.
+      if (!customElements.get("ha-selector")) this._loadPicker().then(() => this._panel === panel && this._render());
       return;
     }
-    if (act === "look-color") {
-      this._panel.entries[Number(button.dataset.index)].color = value;
-      this._render();
-      return;
-    }
-    if (act === "look-reset") {
-      for (const look of this._panel.entries) Object.assign(look, { name: "", icon: "", color: "" });
-      this._render();
-      return;
-    }
-    if (act === "look-save") return this._saveLooks();
     if (act === "copy-open") {
       this._panel = { type: "copy", selected: [], sequence: false, running: false, results: null };
       this._render();
@@ -3448,15 +3481,14 @@ class DayBandsCard extends HTMLElement {
       }
       return;
     }
-    if (!this._draft || !(input.type === "time" || input.classList.contains("minutes")) || !input.value) return;
+    if (!this._draft || !(input.type === "time" || input.dataset.part) || (!input.value && !input.dataset.part)) return;
     const item = this._draft.items[Number(input.dataset.item)];
-    if (input.classList.contains("minutes")) input.nextElementSibling.textContent = durationUnit(input.value, textsOf(this._hass).edit);
     if (input.dataset.end) {
       const [hours, minutes] = input.value.split(":").map(Number);
       item.until.at = hours * 60 + minutes;
-    } else if (input.classList.contains("minutes")) {
+    } else if (input.dataset.part) {
       // Half typed or out of range: the last good value stays.
-      const duration = typedDuration(input.value);
+      const duration = typedBoxes(input);
       if (duration === null) return;
       item.duration = duration;
     } else {
@@ -3472,6 +3504,47 @@ class DayBandsCard extends HTMLElement {
   }
 
   _render() {
+    this._draw();
+    this._mountPickers();
+  }
+
+  // Home Assistant's icon picker, where the panel of name, icon and colour has
+  // a place for one. It cannot be written as HTML: it is given its values here.
+  _mountPickers() {
+    const panel = this._panel;
+    if (panel?.type !== "look" || !this.shadowRoot) return;
+    this.shadowRoot.querySelectorAll("[data-picker]").forEach((slot) => {
+      const index = Number(slot.dataset.picker);
+      const look = panel.entries[index];
+      const picker = document.createElement("ha-selector");
+      picker.hass = this._hass;
+      picker.selector = { icon: { placeholder: slot.dataset.placeholder } };
+      picker.value = look.icon || "";
+      picker.placeholder = slot.dataset.placeholder;
+      picker.disabled = panel.saving;
+      picker.addEventListener("value-changed", (event) => {
+        event.stopPropagation();
+        look.icon = (event.detail?.value || "").trim();
+      });
+      slot.replaceChildren(picker);
+    });
+  }
+
+  // ha-selector, and the icon picker in it, come with Home Assistant's editors:
+  // load them the way the card's editor does. Without them the field is text.
+  async _loadPicker() {
+    if (customElements.get("ha-selector")) return;
+    try {
+      const helpers = await window.loadCardHelpers?.();
+      const card = await helpers?.createCardElement({ type: "entities", entities: [] });
+      await card?.constructor.getConfigElement?.();
+      await Promise.race([customElements.whenDefined("ha-selector"), new Promise((done) => setTimeout(done, 3000))]);
+    } catch {
+      // The text field stays.
+    }
+  }
+
+  _draw() {
     if (!this._config || !this._hass) return;
     const t = textsOf(this._hass);
     if (!this.shadowRoot) {
@@ -3924,7 +3997,7 @@ class DayBandsCardEditor extends HTMLElement {
 }
 
 // Shared with the calendar card, which is in its own file.
-DayBandsCard.shared = { ownLook, lookToImport, LOOK_COLORS, DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, durationText, durationUnit, durationField, textsOf, matching, typesHtml, ofType, entriesOf, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, MODE_COLORS, isClimate, climateOf, clampTemperature, defaultTarget, degrees, targetText, Editor: DayBandsCardEditor };
+DayBandsCard.shared = { ownLook, lookToImport, LOOK_COLORS, DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, durationField, typedBoxes, textsOf, matching, typesHtml, ofType, entriesOf, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, MODE_COLORS, isClimate, climateOf, clampTemperature, defaultTarget, degrees, targetText, Editor: DayBandsCardEditor };
 
 customElements.define("daybands-card", DayBandsCard);
 customElements.define("daybands-card-editor", DayBandsCardEditor);
@@ -3938,4 +4011,4 @@ window.customCards.push({
 });
 
 // Pure functions, for the tests.
-DayBandsCard.logic = { endOn, neverRuns, setEnd, typedDuration, durationText, durationUnit, conditions, conditionText, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS };
+DayBandsCard.logic = { endOn, neverRuns, setEnd, typedDuration, durationFrom, conditions, conditionText, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS };

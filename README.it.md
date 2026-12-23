@@ -25,7 +25,7 @@ settimanale** degli oggetti e un **calendario** per quello che succede giorno pe
 - **Termostati** (`climate`): una temperatura e una modalità per ogni fascia; fuori spento, una temperatura di riposo o di nuovo in automatico.
 - **A orario** (eseguiti una volta): `script`, `scene`.
 - Orari fissi oppure **alba e tramonto**, in anticipo o in ritardo; fasce anche a cavallo della mezzanotte.
-- Una fascia finisce dopo una durata, al minuto (`45` oppure `2:45`), **a un'ora precisa**, oppure **fino all'alba o al tramonto**.
+- Una fascia finisce dopo una durata, in ore e minuti, **a un'ora precisa**, oppure **fino all'alba o al tramonto**.
 - **Accendi** o **Spegni** da soli: un momento solo, senza niente da annullare dopo.
 - **Solo se**: una fascia parte solo se un sensore o un interruttore è acceso, o spento.
 - **Calendario**: eventi di una volta, anche **per più oggetti insieme**, "salta questa volta" e chi altro può aggiungerne.

@@ -193,6 +193,7 @@ Richiesta dallo stesso utente: l'aspetto dato a un oggetto in una card deve vale
 - L'editor della card non ha più i campi nome, icona e colore: dice dove si cambiano.
 
 ## Durata in ore e minuti (23/12/2026)
-- Il campo accetta `45` (minuti) e `2:45`, `2h45`, `2h`, `2.45`, `2,45` (ore e minuti). Sotto l'ora si mostra in minuti,
-  da un'ora in su come `2:45`, con l'unità «ore» accanto (anche mentre si scrive), per non confonderla con un orario.
+- Prima versione: un campo solo che accettava `45` e `2:45`. Dal telefono non andava: il tastierino numerico non ha
+  i due punti. Ora sono **due caselle, ore e minuti**, tutte e due col tastierino numerico; una vuota vale 0.
+  Se non c'è spazio, «Durata» va sopra le caselle.
 - Tasti − e + come prima. Il dato salvato resta in minuti: nessuna migrazione. Vale anche nel calendario.

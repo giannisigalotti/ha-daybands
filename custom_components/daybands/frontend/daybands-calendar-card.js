@@ -540,7 +540,7 @@ const MOST_TOGETHER = 20;
 
 const define = (shared) => {
   const { DOMAINS, RUN_DOMAINS, DAY, STYLE, escapeHtml, clock, length, cssColor, nowIn, capital } = shared;
-  const { entriesOf, Editor, conditions, conditionText, stateWord, stepDuration, typedDuration, durationUnit, durationField, textsOf, matching, typesHtml, ofType, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, LISTED } = shared;
+  const { entriesOf, Editor, conditions, conditionText, stateWord, stepDuration, typedDuration, durationField, typedBoxes, textsOf, matching, typesHtml, ofType, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, LISTED } = shared;
   const { MODE_COLORS, isClimate, climateOf, clampTemperature, defaultTarget, degrees, targetText } = shared;
   const { ownLook, lookToImport, LOOK_COLORS } = shared;
 
@@ -1273,7 +1273,7 @@ const define = (shared) => {
           }<div class="hint">${escapeHtml(e.untilHint[page.until.mode])}</div>`
         : `<div class="bar"><span class="label">${escapeHtml(t.duration)}</span><span class="stepper">
             <button data-act="duration" data-value="-1">−</button>
-            ${durationField(`id="duration" aria-label="${escapeHtml(t.duration)}"`, page.duration, t)}
+            ${durationField(`data-duration="1"`, page.duration, t)}
             <button data-act="duration" data-value="1">+</button></span></div>`;
       const limit = longest < DAY ? `<div class="hint">${escapeHtml(t.longest(this._stateName(page.entities.find((id) => this._longest([id]) === longest)), length(longest)))}</div>` : "";
       return `${ends}${value}${limit}`;
@@ -1618,9 +1618,8 @@ const define = (shared) => {
         if (!input.value) return;
         const [hours, minutes] = input.value.split(":").map(Number);
         page.until.at = hours * 60 + minutes;
-      } else if (input.id === "duration") {
-        input.nextElementSibling.textContent = durationUnit(input.value, textsFor(this._hass));
-        const minutes = typedDuration(input.value);
+      } else if (input.dataset.duration) {
+        const minutes = typedBoxes(input);
         if (minutes !== null) page.duration = minutes;
       } else if (input.id === "note") page.note = input.value;
     }

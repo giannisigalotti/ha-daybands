@@ -16,7 +16,7 @@ globalThis.HTMLElement = class {};
 globalThis.window = globalThis;
 globalThis.customElements = { define: (name, cls) => (registry[name] = cls) };
 require(process.argv[1]);
-const { endOn, setEnd, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, typedDuration, durationText, durationUnit, conditions, conditionText, TEXTS } = registry["daybands-card"].logic;
+const { endOn, setEnd, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, typedDuration, durationFrom, conditions, conditionText, TEXTS } = registry["daybands-card"].logic;
 const { ownLook, lookToImport } = registry["daybands-card"].shared;
 const day = (...on) => [0, 1, 2, 3, 4, 5, 6].map((d) => on.includes(d));
 const band = { kind: "band", mode: "time", start: 1380, duration: 120, days: day(4) };
@@ -75,8 +75,7 @@ console.log(JSON.stringify({
     stepDuration(13, true), stepDuration(13, false), stepDuration(5, false), stepDuration(1, false), stepDuration(60, false)],
   typed: ["13", "2", "0", "1441", "1.5", "x"].map(typedDuration),
   hours: ["2:45", "2h45", "2h", "2.45", "2,45", " 1:05 ", "0:30", "2:60", "2.5", "25:00", "24:00", "2h 45min", ":30"].map(typedDuration),
-  shown: [45, 59, 60, 165, 1440].map(durationText),
-  units: ["45", "2:45", "2h", "2.45"].map((v) => durationUnit(v, TEXTS.it.edit)),
+  boxes: [["2", "45"], ["", "45"], ["0", "45"], ["2", ""], ["1", "90"], ["", ""], ["0", "0"], ["24", "0"], ["24", "1"], ["2", "x"], ["123", "0"]].map(([h, m]) => durationFrom(h, m)),
   own: [
     ownLook({ "light.a": { color: "red" } }, { entity: "light.a", name: "Old", color: "blue" }),
     ownLook({}, { entity: "light.a", name: "Old", color: "blue" }),
@@ -169,8 +168,8 @@ def test_logic() -> None:
         165,
         None,
     ]
-    assert out["shown"] == ["45", "59", "1:00", "2:45", "24:00"]
-    assert out["units"] == ["min", "ore", "ore", "ore"]
+    # Hours and minutes in two boxes; an empty box is 0.
+    assert out["boxes"] == [165, 45, 45, 120, 150, None, None, 1440, None, None, None]
     # Day Bands' look wins; until there is one, the card's own; reset is final.
     assert out["own"] == [
         {"color": "red"},

@@ -25,7 +25,7 @@ Home Assistant does the switching, so it has to be on.
 - **Thermostats** (`climate`): a temperature and a mode for each band; outside of them off, a rest temperature or back to auto.
 - **Runs** (once, at a given time): `script`, `scene`.
 - Fixed times or **sunrise and sunset**, earlier or later; bands can cross midnight.
-- A band ends after a duration, set to the minute (`45` or `2:45`), **at a time of day**, or **until sunrise or sunset**.
+- A band ends after a duration, in hours and minutes, **at a time of day**, or **until sunrise or sunset**.
 - **Switch on** or **switch off** alone: one moment, with nothing undone later.
 - **Only if**: a band starts only if a sensor or a switch is on, or off.
 - **Calendar**: one-off events, also **for more objects at once**, "skip this time", and who else may add them.

@@ -241,6 +241,22 @@ PROGRAM_SCHEMA = vol.Schema(
 )
 
 
+# How an object looks in every card: its name, icon and colour, each optional.
+# Empty ones fall back to Home Assistant's name and icon and the type's colour.
+LOOK_SCHEMA = vol.Schema(
+    {
+        vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(max=100)),
+        vol.Optional("icon"): vol.All(str, vol.Strip, vol.Length(max=100)),
+        vol.Optional("color"): vol.All(str, vol.Strip, vol.Length(max=50)),
+    }
+)
+
+
+def validate_look(look: dict[str, Any]) -> dict[str, str]:
+    """Check a look, and drop its empty fields."""
+    return {key: value for key, value in LOOK_SCHEMA(look).items() if value}
+
+
 def validate_program(entity_id: str, program: dict[str, Any]) -> dict[str, Any]:
     """Return the complete program of an entity, or raise vol.Invalid."""
     domain = split_entity_id(entity_id)[0]

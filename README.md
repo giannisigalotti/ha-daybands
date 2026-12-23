@@ -25,7 +25,7 @@ Home Assistant does the switching, so it has to be on.
 - **Thermostats** (`climate`): a temperature and a mode for each band; outside of them off, a rest temperature or back to auto.
 - **Runs** (once, at a given time): `script`, `scene`.
 - Fixed times or **sunrise and sunset**, earlier or later; bands can cross midnight.
-- A band ends after a duration, set to the minute, **at a time of day**, or **until sunrise or sunset**.
+- A band ends after a duration, set to the minute (`45` or `2:45`), **at a time of day**, or **until sunrise or sunset**.
 - **Switch on** or **switch off** alone: one moment, with nothing undone later.
 - **Only if**: a band starts only if a sensor or a switch is on, or off.
 - **Calendar**: one-off events, also **for more objects at once**, "skip this time", and who else may add them.
@@ -78,9 +78,7 @@ type: custom:daybands-card
 title: Garden
 entities:
   - valve.vegetable_garden
-  - entity: light.garden
-    name: Garden lights
-    color: amber
+  - light.garden
 ```
 
 ### Outdoor lights, all night
@@ -183,7 +181,14 @@ Copy and saved programs carry the bands, not the suspension nor *Switch off at t
 | `hide_idle` | Start with idle objects hidden (suspended or without days) | `false` |
 | `entities` | Objects of the card, in order | |
 
-Each object is its entity ID, or `entity` with `name`, `icon` and `color`.
+Each object is its entity ID.
+
+### Name, icon and colour
+An object shows its name and icon in Home Assistant and the colour of its type. An administrator can choose others
+from **⋯ → Name, icon and colour…** of the object, in either card: they apply to **every Day Bands card**, on every
+dashboard, and the entity in Home Assistant does not change. **Reset** goes back to Home Assistant's.
+`name`, `icon` and `color` written in a card by earlier versions are brought in once, the first time an administrator
+opens the card, unless the object already has its own.
 
 ## The calendar card
 `custom:daybands-calendar-card` · *Day Bands calendar*
@@ -222,7 +227,7 @@ Each object is its entity ID, or `entity` with `name`, `icon` and `color`.
 | `view` | First view in the narrow layout: `day` or `month` | `day` |
 | `compact` | Compact rows | `false` |
 | `read_only` | Only shows: nothing can be added or changed. It is not a permission | `false` |
-| `entities` | Show only these objects, with `name`, `icon` and `color` if you like | all |
+| `entities` | Show only these objects | all |
 
 ## Large screens
 From 640 pixels of width on, both cards put two things side by side: the calendar shows month and day (and in two

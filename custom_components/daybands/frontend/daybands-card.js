@@ -45,6 +45,21 @@ const TEXTS = {
     skippedTemplate: (time, error) => (error ? `Skipped at ${time}: the template does not work (${error})` : `Skipped at ${time}: the template is false`),
     states: { on: "on", off: "off", unavailable: "not available" },
     ifText: (name, state) => `if ${name} is ${state}`,
+    look: {
+      menu: "Name, icon and colour…",
+      title: "Name, icon and colour",
+      name: "Name",
+      icon: "Icon",
+      color: "Colour",
+      byDefault: "Default",
+      nameHint: (name) => `Empty: «${name}», the name in Home Assistant.`,
+      iconHint: "An icon of Home Assistant, such as mdi:sofa. Empty: the one in Home Assistant.",
+      everywhere: "They apply to every Day Bands card, on every dashboard. In Home Assistant the entity does not change.",
+      reset: "Reset",
+      save: "Save",
+      saving: "Saving…",
+      failed: "Not saved. Try again.",
+    },
     climate: {
       at: "at",
       decimal: ".",
@@ -119,6 +134,7 @@ const TEXTS = {
       notToday: "Today it does not run: at that time sunset has passed.",
       duration: "Duration",
       minutes: "min",
+      hours: "h",
       modeTime: "Time",
       sunModes: "Sunrise, sunset or end time…",
       variables: "Script values",
@@ -220,9 +236,7 @@ const TEXTS = {
       objects: "Objects in this card",
       search: "Search in Home Assistant…",
       more: "Type to find the others.",
-      name: "Name",
-      icon: "Icon (optional)",
-      color: "Colour (optional)",
+      looks: "Name, icon and colour of an object are changed from the card, in the ⋯ menu of the object, and apply to every Day Bands card.",
       up: "Move up",
       bands: "bands",
       run: "runs",
@@ -268,6 +282,21 @@ const TEXTS = {
     skipped: (time, name, state) => `Saltata alle ${time}: ${name} ${state === "non disponibile" ? "non è" : "è"} ${state === "non disponibile" ? "disponibile" : state}`,
     states: { on: "acceso", off: "spento", unavailable: "non disponibile" },
     ifText: (name, state) => `se ${name} è ${state}`,
+    look: {
+      menu: "Nome, icona e colore…",
+      title: "Nome, icona e colore",
+      name: "Nome",
+      icon: "Icona",
+      color: "Colore",
+      byDefault: "Predefinito",
+      nameHint: (name) => `Vuoto: «${name}», il nome in Home Assistant.`,
+      iconHint: "Un'icona di Home Assistant, come mdi:sofa. Vuoto: quella di Home Assistant.",
+      everywhere: "Valgono per tutte le card di Day Bands, su ogni plancia. In Home Assistant l'entità non cambia.",
+      reset: "Ripristina",
+      save: "Salva",
+      saving: "Salvataggio…",
+      failed: "Non salvato. Riprova.",
+    },
     climate: {
       at: "a",
       decimal: ",",
@@ -342,6 +371,7 @@ const TEXTS = {
       notToday: "Oggi non parte: a quell'ora il tramonto è già passato.",
       duration: "Durata",
       minutes: "min",
+      hours: "ore",
       modeTime: "Ora",
       sunModes: "Alba, tramonto o ora fine…",
       variables: "Valori dello script",
@@ -443,9 +473,7 @@ const TEXTS = {
       objects: "Oggetti di questa card",
       search: "Cerca in Home Assistant…",
       more: "Scrivi per trovare gli altri.",
-      name: "Nome",
-      icon: "Icona (facoltativa)",
-      color: "Colore (facoltativo)",
+      looks: "Nome, icona e colore di un oggetto si cambiano dalla card, nel menu ⋯ dell'oggetto, e valgono per tutte le card di Day Bands.",
       up: "Sposta su",
       bands: "a fasce",
       run: "si esegue",
@@ -491,6 +519,21 @@ const TEXTS = {
     skippedTemplate: (time, error) => (error ? `Übersprungen um ${time}: das Template funktioniert nicht (${error})` : `Übersprungen um ${time}: das Template ist falsch`),
     states: { on: "an", off: "aus", unavailable: "nicht verfügbar" },
     ifText: (name, state) => `wenn ${name} ${state} ist`,
+    look: {
+      menu: "Name, Symbol und Farbe…",
+      title: "Name, Symbol und Farbe",
+      name: "Name",
+      icon: "Symbol",
+      color: "Farbe",
+      byDefault: "Standard",
+      nameHint: (name) => `Leer: „${name}“, der Name in Home Assistant.`,
+      iconHint: "Ein Symbol von Home Assistant, etwa mdi:sofa. Leer: das aus Home Assistant.",
+      everywhere: "Sie gelten für alle Day-Bands-Karten, auf jedem Dashboard. In Home Assistant ändert sich die Entität nicht.",
+      reset: "Zurücksetzen",
+      save: "Speichern",
+      saving: "Wird gespeichert…",
+      failed: "Nicht gespeichert. Bitte erneut versuchen.",
+    },
     climate: {
       at: "auf",
       decimal: ",",
@@ -565,6 +608,7 @@ const TEXTS = {
       notToday: "Heute läuft es nicht: zu dieser Uhrzeit ist die Sonne schon untergegangen.",
       duration: "Dauer",
       minutes: "Min.",
+      hours: "Std.",
       modeTime: "Uhrzeit",
       sunModes: "Sonnenaufgang, -untergang oder Endzeit…",
       variables: "Werte für das Skript",
@@ -666,9 +710,7 @@ const TEXTS = {
       objects: "Objekte in dieser Karte",
       search: "In Home Assistant suchen…",
       more: "Tippe, um die anderen zu finden.",
-      name: "Name",
-      icon: "Symbol (optional)",
-      color: "Farbe (optional)",
+      looks: "Name, Symbol und Farbe eines Objekts werden in der Karte geändert, im ⋯-Menü des Objekts, und gelten für alle Day-Bands-Karten.",
       up: "Nach oben",
       bands: "Zeitfenster",
       run: "Ausführung",
@@ -714,6 +756,21 @@ const TEXTS = {
     skippedTemplate: (time, error) => (error ? `Overgeslagen om ${time}: de template werkt niet (${error})` : `Overgeslagen om ${time}: de template is onwaar`),
     states: { on: "aan", off: "uit", unavailable: "niet beschikbaar" },
     ifText: (name, state) => `als ${name} ${state} is`,
+    look: {
+      menu: "Naam, pictogram en kleur…",
+      title: "Naam, pictogram en kleur",
+      name: "Naam",
+      icon: "Pictogram",
+      color: "Kleur",
+      byDefault: "Standaard",
+      nameHint: (name) => `Leeg: „${name}”, de naam in Home Assistant.`,
+      iconHint: "Een pictogram van Home Assistant, zoals mdi:sofa. Leeg: dat van Home Assistant.",
+      everywhere: "Ze gelden voor alle Day Bands-kaarten, op elk dashboard. In Home Assistant verandert de entiteit niet.",
+      reset: "Herstellen",
+      save: "Opslaan",
+      saving: "Opslaan…",
+      failed: "Niet opgeslagen. Probeer het opnieuw.",
+    },
     climate: {
       at: "op",
       decimal: ",",
@@ -788,6 +845,7 @@ const TEXTS = {
       notToday: "Vandaag draait het niet: op dat tijdstip is de zon al onder.",
       duration: "Duur",
       minutes: "min",
+      hours: "uur",
       modeTime: "Tijd",
       sunModes: "Zonsopkomst, zonsondergang of eindtijd…",
       variables: "Waarden voor het script",
@@ -889,9 +947,7 @@ const TEXTS = {
       objects: "Objecten in deze kaart",
       search: "Zoeken in Home Assistant…",
       more: "Typ om de andere te vinden.",
-      name: "Naam",
-      icon: "Pictogram (optioneel)",
-      color: "Kleur (optioneel)",
+      looks: "Naam, pictogram en kleur van een object wijzig je in de kaart, in het ⋯-menu van het object, en ze gelden voor alle Day Bands-kaarten.",
       up: "Omhoog",
       bands: "tijdvakken",
       run: "uitvoering",
@@ -937,6 +993,21 @@ const TEXTS = {
     skippedTemplate: (time, error) => (error ? `Sauté à ${time} : le modèle ne fonctionne pas (${error})` : `Sauté à ${time} : le modèle est faux`),
     states: { on: "allumé", off: "éteint", unavailable: "indisponible" },
     ifText: (name, state) => `si ${name} est ${state}`,
+    look: {
+      menu: "Nom, icône et couleur…",
+      title: "Nom, icône et couleur",
+      name: "Nom",
+      icon: "Icône",
+      color: "Couleur",
+      byDefault: "Par défaut",
+      nameHint: (name) => `Vide : « ${name} », le nom dans Home Assistant.`,
+      iconHint: "Une icône de Home Assistant, comme mdi:sofa. Vide : celle de Home Assistant.",
+      everywhere: "Ils valent pour toutes les cartes Day Bands, sur chaque tableau de bord. Dans Home Assistant l'entité ne change pas.",
+      reset: "Réinitialiser",
+      save: "Enregistrer",
+      saving: "Enregistrement…",
+      failed: "Non enregistré. Réessayez.",
+    },
     climate: {
       at: "à",
       decimal: ",",
@@ -1011,6 +1082,7 @@ const TEXTS = {
       notToday: "Aujourd'hui elle ne s'exécute pas : à cette heure le soleil est déjà couché.",
       duration: "Durée",
       minutes: "min",
+      hours: "h",
       modeTime: "Heure",
       sunModes: "Lever, coucher du soleil ou heure de fin…",
       variables: "Valeurs du script",
@@ -1112,9 +1184,7 @@ const TEXTS = {
       objects: "Objets de cette carte",
       search: "Rechercher dans Home Assistant…",
       more: "Tapez pour trouver les autres.",
-      name: "Nom",
-      icon: "Icône (facultatif)",
-      color: "Couleur (facultatif)",
+      looks: "Le nom, l'icône et la couleur d'un objet se changent depuis la carte, dans le menu ⋯ de l'objet, et valent pour toutes les cartes Day Bands.",
       up: "Monter",
       bands: "plages",
       run: "exécution",
@@ -1160,6 +1230,21 @@ const TEXTS = {
     skippedTemplate: (time, error) => (error ? `Omitida a las ${time}: la plantilla no funciona (${error})` : `Omitida a las ${time}: la plantilla es falsa`),
     states: { on: "encendido", off: "apagado", unavailable: "no disponible" },
     ifText: (name, state) => `si ${name} está ${state}`,
+    look: {
+      menu: "Nombre, icono y color…",
+      title: "Nombre, icono y color",
+      name: "Nombre",
+      icon: "Icono",
+      color: "Color",
+      byDefault: "Predeterminado",
+      nameHint: (name) => `Vacío: «${name}», el nombre en Home Assistant.`,
+      iconHint: "Un icono de Home Assistant, como mdi:sofa. Vacío: el de Home Assistant.",
+      everywhere: "Valen para todas las tarjetas de Day Bands, en cada panel. En Home Assistant la entidad no cambia.",
+      reset: "Restablecer",
+      save: "Guardar",
+      saving: "Guardando…",
+      failed: "No se ha guardado. Inténtalo de nuevo.",
+    },
     climate: {
       at: "a",
       decimal: ",",
@@ -1234,6 +1319,7 @@ const TEXTS = {
       notToday: "Hoy no se ejecuta: a esa hora el sol ya se ha puesto.",
       duration: "Duración",
       minutes: "min",
+      hours: "h",
       modeTime: "Hora",
       sunModes: "Amanecer, atardecer u hora de fin…",
       variables: "Valores del script",
@@ -1335,9 +1421,7 @@ const TEXTS = {
       objects: "Objetos de esta tarjeta",
       search: "Buscar en Home Assistant…",
       more: "Escribe para encontrar los demás.",
-      name: "Nombre",
-      icon: "Icono (opcional)",
-      color: "Color (opcional)",
+      looks: "El nombre, el icono y el color de un objeto se cambian desde la tarjeta, en el menú ⋯ del objeto, y valen para todas las tarjetas de Day Bands.",
       up: "Subir",
       bands: "franjas",
       run: "ejecución",
@@ -1382,6 +1466,39 @@ const cssColor = (value, fallback) => {
   if (/^#[0-9a-f]{3,8}$/i.test(value || "")) return value;
   if (/^[a-z-]+$/i.test(value || "")) return `var(--${value}-color, ${fallback})`;
   return fallback;
+};
+
+// Colours offered for an object: Home Assistant's own, with their usual value.
+const LOOK_COLORS = {
+  red: "#f44336",
+  pink: "#e91e63",
+  purple: "#926bc7",
+  indigo: "#3f51b5",
+  blue: "#2196f3",
+  "light-blue": "#03a9f4",
+  cyan: "#00bcd4",
+  teal: "#009688",
+  green: "#4caf50",
+  lime: "#cddc39",
+  amber: "#ffc107",
+  orange: "#ff9800",
+  "deep-orange": "#ff6f22",
+  brown: "#795548",
+  grey: "#9e9e9e",
+};
+
+// Name, icon and colour chosen for an object in Day Bands, the same in every
+// card. Until one is chosen there, what the card has in its configuration.
+const ownLook = (looks, entry) => {
+  if (looks && entry && entry.entity in looks) return looks[entry.entity];
+  return { name: entry?.name, icon: entry?.icon, color: entry?.color };
+};
+
+// What the configuration of a card still says, to bring into Day Bands once.
+const lookToImport = (looks, entry) => {
+  if (!looks || entry.entity in looks) return null;
+  const look = Object.fromEntries(["name", "icon", "color"].filter((key) => entry[key]).map((key) => [key, String(entry[key])]));
+  return Object.keys(look).length ? look : null;
 };
 
 // The objects of a card may be written as plain entity ids.
@@ -1600,11 +1717,28 @@ const stepDuration = (value, up) => {
   return Math.max(1, Math.min(DAY, next));
 };
 
-// Minutes typed by hand, or null if they are not a duration.
+// A duration typed by hand: minutes ("45") or hours and minutes ("2:45",
+// "2h45", "2h", "2.45"), or null if it is not one.
 const typedDuration = (text) => {
-  const value = Number(text);
+  const typed = String(text).trim().toLowerCase();
+  let value = null;
+  if (/^\d+$/.test(typed)) value = Number(typed);
+  const hours = typed.match(/^(\d{1,2})\s*(?::|h)\s*(\d{1,2})?\s*(?:m|min)?$/) || typed.match(/^(\d{1,2})[.,](\d{2})$/);
+  if (hours && Number(hours[2] || 0) < 60) value = Number(hours[1]) * 60 + Number(hours[2] || 0);
   return Number.isInteger(value) && value >= 1 && value <= DAY ? value : null;
 };
+
+// How the duration field shows a duration: minutes under an hour, then hours.
+const durationText = (minutes) => (minutes < 60 ? String(minutes) : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`);
+
+// The unit beside the field, also while typing: hours once there is a separator.
+const durationUnit = (text, t) => (/[:h.,]/i.test(String(text)) ? t.hours : t.minutes);
+
+// The field of a duration, the same in both cards.
+const durationField = (attributes, minutes, t) =>
+  `<input class="minutes" type="text" inputmode="decimal" autocomplete="off" ${attributes} value="${durationText(minutes)}"><span class="label unit">${escapeHtml(
+    durationUnit(durationText(minutes), t),
+  )}</span>`;
 
 const newItem = (domain) => {
   const run = RUN_DOMAINS.includes(domain);
@@ -1895,7 +2029,7 @@ const STYLE = `
   .stepper { display: flex; align-items: center; gap: 8px; }
   .stepper button { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--divider-color); font-size: 20px; }
   .value { min-width: 64px; text-align: center; font-size: 20px; font-weight: 700; }
-  input.minutes { font: inherit; font-size: 20px; font-weight: 700; width: 68px; min-height: 44px; box-sizing: border-box; text-align: center;
+  input.minutes { font: inherit; font-size: 20px; font-weight: 700; width: 76px; min-height: 44px; box-sizing: border-box; text-align: center;
     color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 12px; -moz-appearance: textfield; }
   input.minutes::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   input[type="time"] { font: inherit; font-size: 20px; font-weight: 700; color: var(--primary-text-color); background: var(--card-background-color);
@@ -1937,6 +2071,16 @@ const STYLE = `
   .var-row input[type=checkbox] { width: 22px; height: 22px; }
   .field { font: inherit; box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 12px;
     color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); }
+  .look { display: flex; flex-direction: column; gap: 8px; }
+  .look .name { font-weight: 700; }
+  .icon-field { display: flex; align-items: center; gap: 10px; }
+  .icon-field .field { flex: 1; min-width: 0; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .swatch { width: 36px; height: 36px; border-radius: 50%; background: var(--swatch); }
+  .swatch.none { width: auto; padding: 0 12px; border: 1px dashed var(--db-muted); font-size: 12px; color: var(--db-muted); background: none; }
+  .swatch[aria-pressed="true"] { outline: 3px solid var(--primary-text-color); outline-offset: 2px; }
+  .look-buttons { display: flex; gap: 10px; }
+  .look-buttons > * { flex: 1; }
   .outline { min-height: 48px; border-radius: 14px; border: 1px solid var(--primary-color); color: var(--primary-color); }
   .small { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--primary-color); color: var(--primary-color); }
   .panel-save { min-height: 52px; border-radius: 14px; background: var(--primary-color); color: var(--text-primary-color); font-weight: 700; }
@@ -2043,6 +2187,16 @@ class DayBandsCard extends HTMLElement {
     return `${textsOf(this._hass).day}|${this._hass.themes?.darkMode}|${states.join(",")}`;
   }
 
+  // What this card had in its configuration goes into Day Bands, once.
+  _importLooks() {
+    if (this._imported || !this._canEdit || !this._data?.looks) return;
+    this._imported = true;
+    for (const entry of this._entries) {
+      const look = lookToImport(this._data.looks, entry);
+      if (look) this._hass.callWS({ type: "daybands/look_save", entity_id: entry.entity, look, only_new: true }).catch(() => {});
+    }
+  }
+
   _unsubscribe() {
     this._request = (this._request || 0) + 1;
     clearTimeout(this._retry);
@@ -2070,6 +2224,7 @@ class DayBandsCard extends HTMLElement {
         if (request !== this._request) return;
         const first = !this._data;
         this._data = { ...data, programs: { ...this._others, ...data.programs } };
+        this._importLooks();
         if (first && this._config.open) return this._openConfigured();
         // Changed elsewhere and nothing to lose: the open object follows.
         const draft = this._draft;
@@ -2092,10 +2247,11 @@ class DayBandsCard extends HTMLElement {
     const domain = entry.entity.split(".")[0];
     const state = this._hass.states[entry.entity];
     const program = this._data.programs[entry.entity] || { enabled: true, items: [] };
+    const own = ownLook(this._data?.looks, entry);
     return {
-      name: entry.name || state?.attributes.friendly_name || entry.entity,
-      icon: entry.icon || state?.attributes.icon || DOMAINS[domain].icon,
-      color: cssColor(entry.color, DOMAINS[domain].color),
+      name: own.name || state?.attributes.friendly_name || entry.entity,
+      icon: own.icon || state?.attributes.icon || DOMAINS[domain].icon,
+      color: cssColor(own.color, LOOK_COLORS[own.color] || DOMAINS[domain].color),
       program,
       missing: !state,
       items: program.items.filter((item) => item.days.some(Boolean)),
@@ -2464,8 +2620,11 @@ class DayBandsCard extends HTMLElement {
       ${
         lasts(item) && !item.until
           ? `<div class="bar"><span class="label">${escapeHtml(e.duration)}</span>
-              <span class="stepper">${button("duration", -1, null, "−")}<input class="minutes" type="number" inputmode="numeric" min="1" max="${DAY}"
-                data-item="${index}" value="${item.duration}" aria-label="${escapeHtml(e.duration)}" ${off}><span class="label">${escapeHtml(e.minutes)}</span>${button("duration", 1, null, "+")}</span></div>`
+              <span class="stepper">${button("duration", -1, null, "−")}${durationField(
+                `data-item="${index}" aria-label="${escapeHtml(e.duration)}" ${off}`,
+                item.duration,
+                e,
+              )}${button("duration", 1, null, "+")}</span></div>`
           : ""
       }
       <div class="week-days">${t.letters
@@ -2546,7 +2705,7 @@ class DayBandsCard extends HTMLElement {
           copyable && draft.dirty ? `<div class="hint">${escapeHtml(t.copy.saveFirst)}</div>` : ""
         }${action("programs-load-object", t.programs.loadOne)}${
           draft.items.length ? action("programs-save-object", t.programs.saveAs) : ""
-        }</div>`
+        }${this._canEdit ? action("look-open", t.look.menu) : ""}</div>`
       : "";
     const head = `<div class="head" style="--object:${object.color}">
       <span class="icon"><ha-icon icon="${escapeHtml(object.icon)}"></ha-icon></span>
@@ -2654,7 +2813,7 @@ class DayBandsCard extends HTMLElement {
 
   _nameOf(entity) {
     const entry = this._entries.find((e) => e.entity === entity);
-    return entry ? this._object(entry).name : this._stateName(entity);
+    return entry ? this._object(entry).name : ownLook(this._data?.looks, { entity }).name || this._stateName(entity);
   }
 
   // ----- Condition -----
@@ -2720,6 +2879,69 @@ class DayBandsCard extends HTMLElement {
     if (draft) return { entity: draft.anchor, ...programOf(draft) };
     const entity = this._inOrder(selected).find((e) => this._data.programs[e].items.length);
     return entity ? { entity, ...programOf(this._data.programs[entity]) } : null;
+  }
+
+  // Name, icon and colour of the open objects, for every card.
+  _lookHtml() {
+    const t = textsOf(this._hass);
+    const l = t.look;
+    const { entries, saving, failed } = this._panel;
+    const off = saving ? "disabled" : "";
+    const blocks = entries
+      .map((look, index) => {
+        const state = this._hass.states[look.entity];
+        const domain = look.entity.split(".")[0];
+        const haName = state?.attributes.friendly_name || look.entity;
+        const haIcon = state?.attributes.icon || DOMAINS[domain].icon;
+        const colors = { ...LOOK_COLORS };
+        if (look.color && !(look.color in colors)) colors[look.color] = look.color;
+        const swatch = (value, label) => {
+          const pressed = (look.color || "") === value;
+          const style = value ? `style="--swatch:${cssColor(value, colors[value])}"` : "";
+          return `<button class="swatch${value ? "" : " none"}" data-act="look-color" data-index="${index}" data-value="${escapeHtml(value)}"
+            aria-pressed="${pressed}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}" ${style} ${off}>${value ? "" : escapeHtml(label)}</button>`;
+        };
+        return `<div class="panel-box look">
+          ${entries.length > 1 ? `<div class="name">${escapeHtml(haName)}</div>` : ""}
+          <label class="label" for="look-name-${index}">${escapeHtml(l.name)}</label>
+          <input id="look-name-${index}" class="field" data-look="name" data-index="${index}" maxlength="100"
+            value="${escapeHtml(look.name || "")}" placeholder="${escapeHtml(haName)}" ${off}>
+          <div class="hint">${escapeHtml(l.nameHint(haName))}</div>
+          <label class="label" for="look-icon-${index}">${escapeHtml(l.icon)}</label>
+          <div class="icon-field"><span class="icon"><ha-icon data-preview="${index}" icon="${escapeHtml(look.icon || haIcon)}"></ha-icon></span>
+            <input id="look-icon-${index}" class="field" data-look="icon" data-index="${index}" maxlength="100" autocapitalize="off" spellcheck="false"
+              value="${escapeHtml(look.icon || "")}" placeholder="${escapeHtml(haIcon)}" ${off}></div>
+          <div class="hint">${escapeHtml(l.iconHint)}</div>
+          <div class="label">${escapeHtml(l.color)}</div>
+          <div class="swatches">${swatch("", l.byDefault)}${Object.keys(colors)
+            .map((value) => swatch(value, value))
+            .join("")}</div>
+        </div>`;
+      })
+      .join("");
+    return `<button class="back" data-act="panel-close" ${off}>‹ ${escapeHtml(this._draftName())}</button>
+      <h2>${escapeHtml(l.title)}</h2>${blocks}
+      <div class="hint">${escapeHtml(l.everywhere)}</div>
+      ${failed ? `<div class="note">${escapeHtml(l.failed)}</div>` : ""}
+      <div class="look-buttons"><button class="outline" data-act="look-reset" ${off}>${escapeHtml(l.reset)}</button>
+        <button class="panel-save" data-act="look-save" ${off}>${escapeHtml(saving ? l.saving : l.save)}</button></div>`;
+  }
+
+  async _saveLooks() {
+    const panel = this._panel;
+    panel.saving = true;
+    panel.failed = false;
+    this._render();
+    try {
+      for (const { entity, name, icon, color } of panel.entries) {
+        await this._hass.callWS({ type: "daybands/look_save", entity_id: entity, look: { name: name || "", icon: icon || "", color: color || "" } });
+      }
+      if (this._panel === panel) this._panel = null;
+    } catch {
+      panel.failed = true;
+    }
+    panel.saving = false;
+    this._render();
   }
 
   _groupHtml() {
@@ -3092,6 +3314,26 @@ class DayBandsCard extends HTMLElement {
       this._render();
       return loading ? this._readOthers() : undefined;
     }
+    if (act === "look-open") {
+      const entries = this._draft.members.map((entity) => {
+        const { name, icon, color } = ownLook(this._data.looks, this._entries.find((e) => e.entity === entity) || { entity });
+        return { entity, name: name || "", icon: icon || "", color: color || "" };
+      });
+      this._panel = { type: "look", entries, saving: false, failed: false };
+      this._render();
+      return;
+    }
+    if (act === "look-color") {
+      this._panel.entries[Number(button.dataset.index)].color = value;
+      this._render();
+      return;
+    }
+    if (act === "look-reset") {
+      for (const look of this._panel.entries) Object.assign(look, { name: "", icon: "", color: "" });
+      this._render();
+      return;
+    }
+    if (act === "look-save") return this._saveLooks();
     if (act === "copy-open") {
       this._panel = { type: "copy", selected: [], sequence: false, running: false, results: null };
       this._render();
@@ -3184,6 +3426,16 @@ class DayBandsCard extends HTMLElement {
       this.shadowRoot.querySelector(".found").innerHTML = this._groupRows();
       return;
     }
+    if (input.dataset.look && this._panel?.type === "look") {
+      const look = this._panel.entries[Number(input.dataset.index)];
+      look[input.dataset.look] = input.value.trim();
+      if (input.dataset.look === "icon") {
+        const state = this._hass.states[look.entity];
+        const preview = this.shadowRoot.querySelector(`ha-icon[data-preview="${input.dataset.index}"]`);
+        if (preview) preview.icon = look.icon || state?.attributes.icon || DOMAINS[look.entity.split(".")[0]].icon;
+      }
+      return;
+    }
     if (input.id === "program-name") {
       this._panel.name = input.value;
       this.shadowRoot.querySelector('[data-act="programs-save"]').disabled = !input.value.trim() || !this._panel.list;
@@ -3196,12 +3448,13 @@ class DayBandsCard extends HTMLElement {
       }
       return;
     }
-    if (!this._draft || !["time", "number"].includes(input.type) || !input.value) return;
+    if (!this._draft || !(input.type === "time" || input.classList.contains("minutes")) || !input.value) return;
     const item = this._draft.items[Number(input.dataset.item)];
+    if (input.classList.contains("minutes")) input.nextElementSibling.textContent = durationUnit(input.value, textsOf(this._hass).edit);
     if (input.dataset.end) {
       const [hours, minutes] = input.value.split(":").map(Number);
       item.until.at = hours * 60 + minutes;
-    } else if (input.type === "number") {
+    } else if (input.classList.contains("minutes")) {
       // Half typed or out of range: the last good value stays.
       const duration = typedDuration(input.value);
       if (duration === null) return;
@@ -3290,7 +3543,13 @@ class DayBandsCard extends HTMLElement {
 
   // The open object, or what was asked from it.
   _sideHtml() {
-    const panels = { group: () => this._groupHtml(), copy: () => this._copyHtml(), programs: () => this._programsHtml(), condition: () => this._conditionHtml() };
+    const panels = {
+      group: () => this._groupHtml(),
+      copy: () => this._copyHtml(),
+      programs: () => this._programsHtml(),
+      condition: () => this._conditionHtml(),
+      look: () => this._lookHtml(),
+    };
     return this._panel ? panels[this._panel.type]() : this._detailHtml();
   }
 
@@ -3630,45 +3889,27 @@ class DayBandsCardEditor extends HTMLElement {
         .join("") + (found.length > shown.length ? `<div class="hint">${escapeHtml(t.more)}</div>` : "");
   }
 
-  // Name, icon and colour of the chosen objects.
+  // The order of the objects; name, icon and colour are chosen in the card.
   _renderLooks() {
     const t = textsOf(this._hass).editor;
     const root = this.shadowRoot.getElementById("looks");
-    const look = (entry) => ({ name: entry.name || "", icon: entry.icon || "", color: entry.color || "" });
-    const signature = this._config.entities.map((entry) => entry.entity).join(",");
-    if (signature === this._signature) {
-      root.querySelectorAll("ha-form").forEach((form, i) => (form.data = look(this._config.entities[i])));
-      return;
-    }
+    const signature = `${this._config.entities.map((entry) => entry.entity).join(",")}|${t.looks}`;
+    if (signature === this._signature) return;
     this._signature = signature;
-    root.innerHTML = "";
+    root.innerHTML = `<div class="hint">${escapeHtml(t.looks)}</div>`;
+    if (!this._ordered) return;
     this._config.entities.forEach((entry, index) => {
       const block = document.createElement("div");
       block.className = "object";
       const label = this._hass.states[entry.entity]?.attributes.friendly_name || entry.entity;
       block.innerHTML = `<div class="head"><span>${escapeHtml(label)}</span>${
-        index && this._ordered ? `<button type="button" class="up">↑ ${escapeHtml(t.up)}</button>` : ""
+        index ? `<button type="button" class="up">↑ ${escapeHtml(t.up)}</button>` : ""
       }</div>`;
       block.querySelector(".up")?.addEventListener("click", () => {
         const entities = [...this._config.entities];
         [entities[index - 1], entities[index]] = [entities[index], entities[index - 1]];
         this._emit({ ...this._config, entities });
       });
-      const fields = [
-        { name: "name", selector: { text: {} } },
-        { name: "icon", selector: { icon: {} } },
-        { name: "color", selector: { ui_color: {} } },
-      ];
-      block.append(
-        this._form(look(entry), fields, (values) => {
-          const entities = [...this._config.entities];
-          const next = { ...entities[index], ...values };
-          // Empty fields fall back to the defaults and are not saved.
-          for (const key of ["name", "icon", "color"]) if (!next[key]) delete next[key];
-          entities[index] = next;
-          this._emit({ ...this._config, entities });
-        }),
-      );
       root.append(block);
     });
   }
@@ -3683,7 +3924,7 @@ class DayBandsCardEditor extends HTMLElement {
 }
 
 // Shared with the calendar card, which is in its own file.
-DayBandsCard.shared = { DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, typesHtml, ofType, entriesOf, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, MODE_COLORS, isClimate, climateOf, clampTemperature, defaultTarget, degrees, targetText, Editor: DayBandsCardEditor };
+DayBandsCard.shared = { ownLook, lookToImport, LOOK_COLORS, DOMAINS, RUN_DOMAINS, DAY, STYLE, LISTED, escapeHtml, clock, length, cssColor, nowIn, capital, conditions, conditionText, stateWord, stepDuration, typedDuration, durationText, durationUnit, durationField, textsOf, matching, typesHtml, ofType, entriesOf, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, MODE_COLORS, isClimate, climateOf, clampTemperature, defaultTarget, degrees, targetText, Editor: DayBandsCardEditor };
 
 customElements.define("daybands-card", DayBandsCard);
 customElements.define("daybands-card-editor", DayBandsCardEditor);
@@ -3697,4 +3938,4 @@ window.customCards.push({
 });
 
 // Pure functions, for the tests.
-DayBandsCard.logic = { endOn, neverRuns, setEnd, typedDuration, conditions, conditionText, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS };
+DayBandsCard.logic = { endOn, neverRuns, setEnd, typedDuration, durationText, durationUnit, conditions, conditionText, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS };

@@ -61,6 +61,7 @@ from .schedule import (
     occurrences,
     occurrences_between,
     validate_event,
+    validate_look,
     validate_program,
 )
 
@@ -144,6 +145,8 @@ class Engine:
         self.skips: dict[str, dict[str, str]] = {}
         # Where everybody may add events: {entity_id: longest duration}.
         self.allowed: dict[str, int] = {}
+        # Name, icon and colour chosen for an object, shared by all cards.
+        self.looks: dict[str, dict[str, str]] = {}
         # Runs already done: {"entity_id|key": iso start}.
         self._done: dict[str, str] = {}
         self._store = store_of(hass)
@@ -234,6 +237,7 @@ class Engine:
         self.events = data.get("events", {})
         self.skips = data.get("skips", {})
         self.allowed = data.get("allowed", {})
+        self.looks = data.get("looks", {})
 
     async def async_start(self, *_: Any) -> None:
         """Catch up with what happened while Home Assistant was not running."""
@@ -516,6 +520,22 @@ class Engine:
     async def async_set_allowed(self, allowed: dict[str, int]) -> None:
         """Choose where everybody may add events."""
         self.allowed = dict(allowed)
+        await self._async_save()
+
+    async def async_set_look(
+        self, entity_id: str, look: dict[str, Any], only_new: bool = False
+    ) -> None:
+        """Name, icon and colour of an object, the same in every card.
+
+        only_new is for what a card had in its own configuration: it is taken
+        only if nothing was chosen yet, so the first card to bring it wins.
+        """
+        look = validate_look(look)
+        if only_new and entity_id in self.looks:
+            return
+        # Kept also when empty: chosen in Day Bands, Home Assistant's look,
+        # and what a card still has in its configuration is no longer used.
+        self.looks[entity_id] = look
         await self._async_save()
 
     def _agenda_of(
@@ -1041,6 +1061,7 @@ class Engine:
                 "events": self.events,
                 "skips": self.skips,
                 "allowed": self.allowed,
+                "looks": self.looks,
             }
         )
         if data != self._saved:

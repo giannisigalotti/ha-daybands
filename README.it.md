@@ -25,7 +25,7 @@ settimanale** degli oggetti e un **calendario** per quello che succede giorno pe
 - **Termostati** (`climate`): una temperatura e una modalità per ogni fascia; fuori spento, una temperatura di riposo o di nuovo in automatico.
 - **A orario** (eseguiti una volta): `script`, `scene`.
 - Orari fissi oppure **alba e tramonto**, in anticipo o in ritardo; fasce anche a cavallo della mezzanotte.
-- Una fascia finisce dopo una durata, al minuto, **a un'ora precisa**, oppure **fino all'alba o al tramonto**.
+- Una fascia finisce dopo una durata, al minuto (`45` oppure `2:45`), **a un'ora precisa**, oppure **fino all'alba o al tramonto**.
 - **Accendi** o **Spegni** da soli: un momento solo, senza niente da annullare dopo.
 - **Solo se**: una fascia parte solo se un sensore o un interruttore è acceso, o spento.
 - **Calendario**: eventi di una volta, anche **per più oggetti insieme**, "salta questa volta" e chi altro può aggiungerne.
@@ -78,9 +78,7 @@ type: custom:daybands-card
 title: Giardino
 entities:
   - valve.orto
-  - entity: light.giardino
-    name: Luci giardino
-    color: amber
+  - light.giardino
 ```
 
 ### Luci esterne tutta la notte
@@ -186,7 +184,14 @@ Copia e programmi salvati portano le fasce, non la sospensione né *Alla fine sp
 | `hide_idle` | Parte con gli oggetti fermi nascosti (sospesi o senza giorni) | `false` |
 | `entities` | Oggetti della card, in ordine | |
 
-Ogni oggetto è il suo entity ID, oppure `entity` con `name`, `icon` e `color`.
+Ogni oggetto è il suo entity ID.
+
+### Nome, icona e colore
+Un oggetto mostra il nome e l'icona che ha in Home Assistant e il colore del suo tipo. Un amministratore può sceglierne
+altri da **⋯ → Nome, icona e colore…** dell'oggetto, in tutte e due le card: valgono per **tutte le card di Day Bands**,
+su ogni plancia, e in Home Assistant l'entità non cambia. **Ripristina** torna a quelli di Home Assistant.
+`name`, `icon` e `color` scritti in una card dalle versioni precedenti vengono importati una volta, la prima volta che
+un amministratore apre la card, se l'oggetto non ne ha già di suoi.
 
 ## La card calendario
 `custom:daybands-calendar-card` · *Day Bands calendar*
@@ -225,7 +230,7 @@ Ogni oggetto è il suo entity ID, oppure `entity` con `name`, `icon` e `color`.
 | `view` | Prima vista nella disposizione stretta: `day` o `month` | `day` |
 | `compact` | Righe compatte | `false` |
 | `read_only` | Sola consultazione: non si aggiunge né si cambia. Non è un permesso | `false` |
-| `entities` | Mostra solo questi oggetti, se vuoi con `name`, `icon` e `color` | tutti |
+| `entities` | Mostra solo questi oggetti | tutti |
 
 ## Schermi grandi
 Da 640 pixel di larghezza in su le due card affiancano due cose: il calendario mese e giorno (e su due colonne

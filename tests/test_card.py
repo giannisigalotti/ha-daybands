@@ -16,7 +16,8 @@ globalThis.HTMLElement = class {};
 globalThis.window = globalThis;
 globalThis.customElements = { define: (name, cls) => (registry[name] = cls) };
 require(process.argv[1]);
-const { endOn, setEnd, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, typedDuration, conditions, conditionText, TEXTS } = registry["daybands-card"].logic;
+const { endOn, setEnd, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, typedDuration, durationText, durationUnit, conditions, conditionText, TEXTS } = registry["daybands-card"].logic;
+const { ownLook, lookToImport } = registry["daybands-card"].shared;
 const day = (...on) => [0, 1, 2, 3, 4, 5, 6].map((d) => on.includes(d));
 const band = { kind: "band", mode: "time", start: 1380, duration: 120, days: day(4) };
 const sunset = { kind: "band", mode: "sunset", start: -20, duration: 300, days: day(0) };
@@ -73,6 +74,20 @@ console.log(JSON.stringify({
   steps: [stepDuration(60, true), stepDuration(75, false), stepDuration(3, false), stepDuration(1440, true),
     stepDuration(13, true), stepDuration(13, false), stepDuration(5, false), stepDuration(1, false), stepDuration(60, false)],
   typed: ["13", "2", "0", "1441", "1.5", "x"].map(typedDuration),
+  hours: ["2:45", "2h45", "2h", "2.45", "2,45", " 1:05 ", "0:30", "2:60", "2.5", "25:00", "24:00", "2h 45min", ":30"].map(typedDuration),
+  shown: [45, 59, 60, 165, 1440].map(durationText),
+  units: ["45", "2:45", "2h", "2.45"].map((v) => durationUnit(v, TEXTS.it.edit)),
+  own: [
+    ownLook({ "light.a": { color: "red" } }, { entity: "light.a", name: "Old", color: "blue" }),
+    ownLook({}, { entity: "light.a", name: "Old", color: "blue" }),
+    ownLook({ "light.a": {} }, { entity: "light.a", name: "Old" }),
+  ],
+  imports: [
+    lookToImport({}, { entity: "light.a", name: "Old", icon: "", color: "blue" }),
+    lookToImport({}, { entity: "light.a" }),
+    lookToImport({ "light.a": {} }, { entity: "light.a", name: "Old" }),
+    lookToImport(undefined, { entity: "light.a", name: "Old" }),
+  ],
   items: [newItem("light").kind, newItem("scene").kind, newItem("scene").duration, offset, moved.start],
   copy: [copyItems(retro, 0, false)[0].start, second[0].start, retro[0].start, late.start, late.days.indexOf(true),
     copyItems([sunset], 3, true)[0].start],
@@ -139,6 +154,30 @@ def test_logic() -> None:
     ]
     assert out["steps"] == [75, 60, 2, 1440, 15, 10, 4, 1, 55]
     assert out["typed"] == [13, 2, None, None, None, None]
+    assert out["hours"] == [
+        165,
+        165,
+        120,
+        165,
+        165,
+        65,
+        30,
+        None,
+        None,
+        None,
+        1440,
+        165,
+        None,
+    ]
+    assert out["shown"] == ["45", "59", "1:00", "2:45", "24:00"]
+    assert out["units"] == ["min", "ore", "ore", "ore"]
+    # Day Bands' look wins; until there is one, the card's own; reset is final.
+    assert out["own"] == [
+        {"color": "red"},
+        {"name": "Old", "color": "blue"},
+        {},
+    ]
+    assert out["imports"] == [{"name": "Old", "color": "blue"}, None, None, None]
     assert out["items"] == ["band", "run", 0, 0, 420]
     # Friday 23:00 for two hours: the next one starts on Saturday at 01:00.
     # An offset from the sun cannot go beyond twelve hours.

@@ -41,6 +41,7 @@ const TEXTS = {
     start: "Start",
     duration: "Duration",
     minutes: "min",
+    hours: "h",
     note: "Note",
     optional: "optional",
     longest: (name, time) => `${name}: ${time} at most.`,
@@ -127,6 +128,7 @@ const TEXTS = {
     start: "Inizio",
     duration: "Durata",
     minutes: "min",
+    hours: "ore",
     note: "Nota",
     optional: "facoltativa",
     longest: (name, time) => `${name}: al massimo ${time}.`,
@@ -213,6 +215,7 @@ const TEXTS = {
     start: "Beginn",
     duration: "Dauer",
     minutes: "Min.",
+    hours: "Std.",
     note: "Notiz",
     optional: "optional",
     longest: (name, time) => `${name}: höchstens ${time}.`,
@@ -299,6 +302,7 @@ const TEXTS = {
     start: "Begin",
     duration: "Duur",
     minutes: "min",
+    hours: "uur",
     note: "Notitie",
     optional: "optioneel",
     longest: (name, time) => `${name}: maximaal ${time}.`,
@@ -385,6 +389,7 @@ const TEXTS = {
     start: "Début",
     duration: "Durée",
     minutes: "min",
+    hours: "h",
     note: "Note",
     optional: "facultatif",
     longest: (name, time) => `${name} : ${time} au maximum.`,
@@ -471,6 +476,7 @@ const TEXTS = {
     start: "Inicio",
     duration: "Duración",
     minutes: "min",
+    hours: "h",
     note: "Nota",
     optional: "opcional",
     longest: (name, time) => `${name}: ${time} como máximo.`,
@@ -534,8 +540,9 @@ const MOST_TOGETHER = 20;
 
 const define = (shared) => {
   const { DOMAINS, RUN_DOMAINS, DAY, STYLE, escapeHtml, clock, length, cssColor, nowIn, capital } = shared;
-  const { entriesOf, Editor, conditions, conditionText, stateWord, stepDuration, typedDuration, textsOf, matching, typesHtml, ofType, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, LISTED } = shared;
+  const { entriesOf, Editor, conditions, conditionText, stateWord, stepDuration, typedDuration, durationUnit, durationField, textsOf, matching, typesHtml, ofType, variablesHtml, setVariable, fieldsOf, templateName, templateHtml, templateTest, LISTED } = shared;
   const { MODE_COLORS, isClimate, climateOf, clampTemperature, defaultTarget, degrees, targetText } = shared;
+  const { ownLook, lookToImport, LOOK_COLORS } = shared;
 
   const textsFor = (hass) => TEXTS[(hass?.locale?.language || hass?.language || "en").slice(0, 2)] || TEXTS.en;
 
@@ -789,6 +796,7 @@ const define = (shared) => {
           // An event is changed as a whole, also the objects this card does not show.
           this._all = data.occurrences;
           this._data = shown.size ? { ...data, occurrences: data.occurrences.filter((o) => shown.has(o.entity_id)) } : data;
+          this._importLooks();
           if (!this._widen()) this._refresh();
         },
         { type: "daybands/agenda", days: this._days },
@@ -867,18 +875,33 @@ const define = (shared) => {
       return this._entries.find((entry) => entry.entity === entity);
     }
 
+    // The same name, icon and colour as in every other card.
+    _own(entity) {
+      return ownLook(this._data?.looks, this._entry(entity) || { entity });
+    }
+
     _look(entity) {
       const domain = entity.split(".")[0];
       const state = this._hass.states[entity];
-      const entry = this._entry(entity);
+      const own = this._own(entity);
       return {
         name: this._stateName(entity),
-        icon: entry?.icon || state?.attributes.icon || DOMAINS[domain].icon,
-        color: cssColor(entry?.color, DOMAINS[domain].color),
+        icon: own.icon || state?.attributes.icon || DOMAINS[domain].icon,
+        color: cssColor(own.color, LOOK_COLORS[own.color] || DOMAINS[domain].color),
       };
     }
 
-    _stateName = (entity) => this._entry(entity)?.name || this._hass.states[entity]?.attributes.friendly_name || entity;
+    _stateName = (entity) => this._own(entity).name || this._hass.states[entity]?.attributes.friendly_name || entity;
+
+    // What this card had in its configuration goes into Day Bands, once.
+    _importLooks() {
+      if (this._imported || !this._hass.user?.is_admin || !this._data?.looks) return;
+      this._imported = true;
+      for (const entry of this._entries) {
+        const look = lookToImport(this._data.looks, entry);
+        if (look) this._hass.callWS({ type: "daybands/look_save", entity_id: entry.entity, look, only_new: true }).catch(() => {});
+      }
+    }
 
     _iconHtml(entity) {
       const { icon, color } = this._look(entity);
@@ -1250,8 +1273,8 @@ const define = (shared) => {
           }<div class="hint">${escapeHtml(e.untilHint[page.until.mode])}</div>`
         : `<div class="bar"><span class="label">${escapeHtml(t.duration)}</span><span class="stepper">
             <button data-act="duration" data-value="-1">−</button>
-            <input id="duration" class="minutes" type="number" inputmode="numeric" min="1" max="${longest}" value="${page.duration}" aria-label="${escapeHtml(t.duration)}">
-            <span class="label">${escapeHtml(t.minutes)}</span><button data-act="duration" data-value="1">+</button></span></div>`;
+            ${durationField(`id="duration" aria-label="${escapeHtml(t.duration)}"`, page.duration, t)}
+            <button data-act="duration" data-value="1">+</button></span></div>`;
       const limit = longest < DAY ? `<div class="hint">${escapeHtml(t.longest(this._stateName(page.entities.find((id) => this._longest([id]) === longest)), length(longest)))}</div>` : "";
       return `${ends}${value}${limit}`;
     }
@@ -1596,6 +1619,7 @@ const define = (shared) => {
         const [hours, minutes] = input.value.split(":").map(Number);
         page.until.at = hours * 60 + minutes;
       } else if (input.id === "duration") {
+        input.nextElementSibling.textContent = durationUnit(input.value, textsFor(this._hass));
         const minutes = typedDuration(input.value);
         if (minutes !== null) page.duration = minutes;
       } else if (input.id === "note") page.note = input.value;

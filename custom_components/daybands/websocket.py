@@ -31,6 +31,7 @@ WS_SCRIPT_FIELDS = f"{DOMAIN}/script_fields"
 WS_TEMPLATE_TEST = f"{DOMAIN}/template_test"
 WS_PRESET_SAVE = f"{DOMAIN}/preset_save"
 WS_PRESET_DELETE = f"{DOMAIN}/preset_delete"
+WS_LOOK_SAVE = f"{DOMAIN}/look_save"
 
 PRESET_OBJECT = vol.Schema(
     {vol.Required("entity_id"): cv.entity_id, vol.Required("items"): list}
@@ -53,6 +54,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_template_test)
     websocket_api.async_register_command(hass, ws_preset_save)
     websocket_api.async_register_command(hass, ws_preset_delete)
+    websocket_api.async_register_command(hass, ws_look_save)
 
 
 @callback
@@ -92,6 +94,7 @@ def ws_subscribe(
                 {
                     "programs": {e: engine.describe(e) for e in listed},
                     "sun": week_sun_times(hass, dt_util.now().date()),
+                    "looks": engine.looks,
                 },
             )
         )
@@ -172,6 +175,7 @@ def ws_agenda(
                 {
                     "occurrences": engine.agenda(msg["days"]),
                     "allowed": engine.allowed,
+                    "looks": engine.looks,
                     "user": {"id": user.id, "admin": user.admin},
                 },
             )
@@ -442,3 +446,29 @@ async def ws_preset_delete(
         return
     await engine.presets.async_delete(msg["preset_id"])
     connection.send_result(msg["id"], engine.presets.items)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_LOOK_SAVE,
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("look"): dict,
+        vol.Optional("only_new", default=False): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_look_save(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Choose the name, icon and colour of an object for every card."""
+    await _change(
+        hass,
+        connection,
+        msg,
+        lambda engine, user: engine.async_set_look(
+            msg["entity_id"], msg["look"], msg["only_new"]
+        ),
+    )

@@ -172,3 +172,27 @@ Richiesta di un utente: programmare anche le entità `climate`. Disegno in `docs
 - Un termostato non disponibile alla fine di una fascia resta «del motore» e va a riposo quando torna.
 - Temperatura dentro la barra solo nella vista Giorno (barra più alta per i termostati); in Settimana solo il colore.
 - «Fuori dalle fasce» è un riquadro sempre aperto sotto il nome. In tedesco il pulsante è «Aus»: «Ausschalten» non ci stava.
+
+## Auto fuori dalle fasce (23/12/2026)
+Richiesta da un utente con termostati Tado: in «Fuori dalle fasce», accanto a Spento e Temperatura, **Auto**.
+- `rest` è `{"temperature": …}` oppure `{"hvac_mode": "auto"}`. A fine fascia si chiama solo `set_hvac_mode auto`:
+  con Tado il termostato torna al programma della sua app. I programmi salvati prima restano validi.
+- Il pulsante compare solo se tutti i termostati del programma hanno `auto`. Se un programma condiviso chiede Auto a uno
+  che non ce l'ha, quello a fine fascia viene spento, come con «Spento».
+
+## Nome, icona e colore in comune (23/12/2026)
+Richiesta dallo stesso utente: l'aspetto dato a un oggetto in una card deve valere anche nelle altre.
+- **Un solo livello**, nell'integrazione, per entità (`looks` nello `Store`). Niente più aspetto per card.
+- Nessuna scelta: nome e icona di Home Assistant, colore del tipo. Scelta vuota («Ripristina») salvata come `{}`:
+  così quello che una card ha ancora nella sua configurazione non torna.
+- Si cambia dal menu ⋯ dell'oggetto, **solo admin** (`daybands/look_save`), e vale subito per tutte le card:
+  `looks` arriva con `subscribe` (card settimanale) e con `agenda` (calendario).
+- Migrazione: la prima volta che un admin apre una card, `name`, `icon` e `color` della sua configurazione vengono
+  copiati (`only_new`) se l'oggetto non ha ancora niente. Vince la prima card che si carica: accettato.
+- Colori: quelli di Home Assistant (`--red-color`…), con il loro valore solito se il tema non li ha.
+- L'editor della card non ha più i campi nome, icona e colore: dice dove si cambiano.
+
+## Durata in ore e minuti (23/12/2026)
+- Il campo accetta `45` (minuti) e `2:45`, `2h45`, `2h`, `2.45`, `2,45` (ore e minuti). Sotto l'ora si mostra in minuti,
+  da un'ora in su come `2:45`, con l'unità «ore» accanto (anche mentre si scrive), per non confonderla con un orario.
+- Tasti − e + come prima. Il dato salvato resta in minuti: nessuna migrazione. Vale anche nel calendario.

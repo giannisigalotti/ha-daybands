@@ -911,7 +911,7 @@ class Engine:
         always_off = program.get("always_off")
         rest = program.get("rest") if _climate(entity_id) else None
         if not active and (memory.owned or (finished and always_off)):
-            if rest:
+            if rest and self._can_rest(entity_id, rest):
                 self._rest(entity_id, memory, rest, is_on, calls)
                 return
             memory.owned = False
@@ -921,6 +921,20 @@ class Engine:
             if is_on is not None:
                 calls.append(switch(entity_id, False))
 
+    def _can_rest(self, entity_id: str, rest: dict[str, Any]) -> bool:
+        """Whether this thermostat can do what its program says outside of bands.
+
+        A program shared by several thermostats may ask for the auto mode of
+        one that has none: that one is switched off instead.
+        """
+        if rest.get("hvac_mode") != "auto":
+            return True
+        state = self.hass.states.get(entity_id)
+        if state is None or devices.is_on(state) is None:
+            # Not known yet: it is decided when it comes back.
+            return True
+        return "auto" in (state.attributes.get("hvac_modes") or [])
+
     @staticmethod
     def _rest(
         entity_id: str,
@@ -929,18 +943,24 @@ class Engine:
         is_on: bool | None,
         calls: list[Call],
     ) -> None:
-        """Bring a thermostat to its temperature outside of bands."""
+        """Bring a thermostat to what it does outside of bands."""
         if is_on is None:
             # Done when it comes back: it stays the engine's until then.
             return
         mode = (memory.target or {}).get("hvac_mode")
         memory.owned = False
         memory.target = None
-        if is_on:
+        if not is_on:
+            # Switched off by hand during the band: it stays off.
+            return
+        if "temperature" in rest:
             target = {"temperature": rest["temperature"]}
             calls.append(
                 set_to(entity_id, {**target, **({"hvac_mode": mode} if mode else {})})
             )
+        else:
+            # Back to the thermostat's own schedule: the mode only.
+            calls.append(set_to(entity_id, {"hvac_mode": rest["hvac_mode"]}))
 
     def _follow_off(
         self,

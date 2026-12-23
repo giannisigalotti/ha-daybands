@@ -60,6 +60,7 @@ const TEXTS = {
       restValue: "Rest",
       restHint: "Applied when a band ends. During a band the thermostat stays as you leave it: a temperature changed by hand is kept until the band ends.",
       restText: "outside of bands",
+      restAutoHint: "Auto gives the thermostat back to its own schedule, for example the one of its app, and leaves the temperature alone.",
       forThermostats: "For the thermostats",
       calendarHint: "The other objects are switched on and off as usual. At the end the thermostat follows its rule for outside of bands.",
       noTemperature: "This thermostat has no single temperature: it is only switched on and off.",
@@ -282,6 +283,7 @@ const TEXTS = {
       restValue: "Riposo",
       restHint: "Si applica quando finisce una fascia. In mezzo il termostato resta come lo lasci tu: una temperatura cambiata a mano resta fino alla fine della fascia.",
       restText: "fuori dalle fasce",
+      restAutoHint: "Auto restituisce il termostato al suo programma, per esempio quello della sua app, e non tocca la temperatura.",
       forThermostats: "Per i termostati",
       calendarHint: "Gli altri oggetti si accendono e si spengono come sempre. Alla fine il termostato segue la sua regola «fuori dalle fasce».",
       noTemperature: "Questo termostato non ha una temperatura singola: si accende e si spegne soltanto.",
@@ -504,6 +506,7 @@ const TEXTS = {
       restValue: "Absenkung",
       restHint: "Gilt, wenn ein Zeitfenster endet. Dazwischen bleibt das Thermostat, wie du es lässt: eine von Hand geänderte Temperatur bleibt bis zum Ende des Zeitfensters.",
       restText: "außerhalb der Zeitfenster",
+      restAutoHint: "Auto gibt das Thermostat an seinen eigenen Zeitplan zurück, zum Beispiel den seiner App, und lässt die Temperatur unverändert.",
       forThermostats: "Für die Thermostate",
       calendarHint: "Die anderen Objekte werden wie immer ein- und ausgeschaltet. Am Ende folgt das Thermostat seiner Regel „Außerhalb der Zeitfenster“.",
       noTemperature: "Dieses Thermostat hat keine einzelne Temperatur: es wird nur ein- und ausgeschaltet.",
@@ -726,6 +729,7 @@ const TEXTS = {
       restValue: "Ruststand",
       restHint: "Geldt wanneer een tijdvak eindigt. Daartussen blijft de thermostaat zoals je hem laat: een met de hand gewijzigde temperatuur blijft tot het einde van het tijdvak.",
       restText: "buiten de tijdvakken",
+      restAutoHint: "Auto geeft de thermostaat terug aan zijn eigen schema, bijvoorbeeld dat van zijn app, en laat de temperatuur ongemoeid.",
       forThermostats: "Voor de thermostaten",
       calendarHint: "De andere objecten gaan zoals altijd aan en uit. Aan het einde volgt de thermostaat zijn regel ‘Buiten de tijdvakken’.",
       noTemperature: "Deze thermostaat heeft geen enkele temperatuur: hij gaat alleen aan en uit.",
@@ -948,6 +952,7 @@ const TEXTS = {
       restValue: "Réduit",
       restHint: "S'applique à la fin d'une plage. Entre-temps le thermostat reste comme vous le laissez : une température changée à la main est gardée jusqu'à la fin de la plage.",
       restText: "en dehors des plages",
+      restAutoHint: "Auto rend le thermostat à son propre programme, par exemple celui de son application, sans toucher à la température.",
       forThermostats: "Pour les thermostats",
       calendarHint: "Les autres objets s'allument et s'éteignent comme d'habitude. À la fin, le thermostat suit sa règle « En dehors des plages ».",
       noTemperature: "Ce thermostat n'a pas de température unique : il est seulement allumé et éteint.",
@@ -1170,6 +1175,7 @@ const TEXTS = {
       restValue: "Reposo",
       restHint: "Se aplica cuando termina una franja. Mientras tanto el termostato queda como lo dejes: una temperatura cambiada a mano se mantiene hasta el final de la franja.",
       restText: "fuera de las franjas",
+      restAutoHint: "Auto devuelve el termostato a su propia programación, por ejemplo la de su app, sin tocar la temperatura.",
       forThermostats: "Para los termostatos",
       calendarHint: "Los demás objetos se encienden y apagan como siempre. Al final el termostato sigue su regla «Fuera de las franjas».",
       noTemperature: "Este termostato no tiene una temperatura única: solo se enciende y se apaga.",
@@ -1792,7 +1798,12 @@ const degrees = (value, t) => `${String(Math.round(value * 10) / 10).replace("."
 const targetText = (target, t) =>
   target.temperature !== undefined ? degrees(target.temperature, t) : t.climate.modes[target.hvac_mode]?.toLowerCase() || "";
 
-const restText = (program, t) => (program?.rest ? `${t.climate.restText} ${degrees(program.rest.temperature, t)}` : "");
+const restText = (program, t) => {
+  const rest = program?.rest;
+  if (!rest) return "";
+  const what = rest.temperature !== undefined ? degrees(rest.temperature, t) : t.climate.modes[rest.hvac_mode]?.toLowerCase() || "";
+  return `${t.climate.restText} ${what}`;
+};
 
 // Colour and label of the bands of a thermostat.
 const climateLook = (t) => (item) =>
@@ -1878,7 +1889,7 @@ const STYLE = `
   .remove { color: var(--error-color); min-height: 36px; }
   .choice { display: flex; gap: 6px; }
   .choice button { flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid var(--divider-color); }
-  .choice button[data-act="action"] { flex: 1 1 auto; min-width: min-content; padding: 4px 6px; line-height: 1.15; }
+  .choice button[data-act="action"], .choice button[data-act="rest"] { flex: 1 1 auto; min-width: min-content; padding: 4px 6px; line-height: 1.15; }
   .choice button[aria-pressed="true"], .week-days button[aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color); }
   .label { color: var(--db-muted); font-size: 14px; }
   .stepper { display: flex; align-items: center; gap: 8px; }
@@ -2492,16 +2503,20 @@ class DayBandsCard extends HTMLElement {
     const off = draft.saving ? "disabled" : "";
     const button = (act, value, pressed, label) =>
       `<button data-act="${act}" data-value="${value}" ${pressed === null ? "" : `aria-pressed="${pressed}"`} ${off}>${escapeHtml(label)}</button>`;
+    const temperature = draft.rest?.temperature !== undefined;
+    const auto = Boolean(draft.rest) && !temperature;
+    // Auto only for thermostats that have it, or to show it is chosen.
+    const canAuto = info.modes.includes("auto") || auto;
     return `<div class="panel-box rest"><div class="label">${escapeHtml(c.rest)}</div>
       <div class="choice">${button("rest", "off", !draft.rest, c.restOff)}${
-        info.temperature ? button("rest", "temperature", Boolean(draft.rest), c.restTemperature) : ""
-      }</div>${
-        draft.rest
+        info.temperature ? button("rest", "temperature", temperature, c.restTemperature) : ""
+      }${canAuto ? button("rest", "auto", auto, c.modes.auto) : ""}</div>${
+        temperature
           ? `<div class="bar"><span class="label">${escapeHtml(c.restValue)}</span><span class="stepper">${button("rest-temperature", -1, null, "−")}<span class="value">${escapeHtml(
               degrees(draft.rest.temperature, t),
             )}</span>${button("rest-temperature", 1, null, "+")}</span></div>`
           : ""
-      }<div class="hint">${escapeHtml(c.restHint)}</div></div>`;
+      }<div class="hint">${escapeHtml(auto ? c.restAutoHint : c.restHint)}</div></div>`;
   }
 
   _detailHtml() {
@@ -3137,7 +3152,12 @@ class DayBandsCard extends HTMLElement {
         holder.temperature = clampTemperature(info, from + info.step * Number(value));
       } else if (act === "rest") {
         const info = climateOf(this._hass, draft.members);
-        draft.rest = value === "off" ? undefined : { temperature: clampTemperature(info, info.celsius ? 17 : 62) };
+        draft.rest =
+          value === "off"
+            ? undefined
+            : value === "auto"
+              ? { hvac_mode: "auto" }
+              : { temperature: clampTemperature(info, info.celsius ? 17 : 62) };
       }
       else if (act === "cond-remove") delete item.only_if;
       this._changed();

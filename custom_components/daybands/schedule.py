@@ -143,8 +143,12 @@ TARGET_SCHEMA = vol.Schema(
     }
 )
 
-# What a thermostat does outside of its bands: off, or kept at a temperature.
-REST_SCHEMA = vol.Schema({vol.Required("temperature"): TEMPERATURE})
+# What a thermostat does outside of its bands: off, kept at a temperature, or
+# back to its own schedule (the auto mode, without touching the temperature).
+REST_SCHEMA = vol.Any(
+    vol.Schema({vol.Required("temperature"): TEMPERATURE}),
+    vol.Schema({vol.Required("hvac_mode"): "auto"}),
+)
 
 
 # A band switches on and off again, unless it says to do only one of the two.

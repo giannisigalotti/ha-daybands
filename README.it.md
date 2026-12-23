@@ -22,7 +22,7 @@ settimanale** degli oggetti e un **calendario** per quello che succede giorno pe
 
 ## Cosa fa
 - **A fasce** (acceso all'inizio, spento alla fine): `switch`, `light`, `fan`, `input_boolean`, `valve`.
-- **Termostati** (`climate`): una temperatura e una modalità per ogni fascia, spento o una temperatura di riposo fuori.
+- **Termostati** (`climate`): una temperatura e una modalità per ogni fascia; fuori spento, una temperatura di riposo o di nuovo in automatico.
 - **A orario** (eseguiti una volta): `script`, `scene`.
 - Orari fissi oppure **alba e tramonto**, in anticipo o in ritardo; fasce anche a cavallo della mezzanotte.
 - Una fascia finisce dopo una durata, al minuto, **a un'ora precisa**, oppure **fino all'alba o al tramonto**.
@@ -271,8 +271,10 @@ Una fascia di un `climate` imposta una **modalità** (solo quelle che il termost
 passo, i suoi limiti e la sua unità). Per un termostato i pulsanti sono **Fascia**, **Imposta** (una temperatura, senza
 fine) e **Spegni**.
 
-- **Fuori dalle fasce**, una regola per termostato: **Spento** (all'inizio), oppure una **temperatura di riposo**, che si
-  applica quando finisce una fascia.
+- **Fuori dalle fasce**, una regola per termostato, che si applica quando finisce una fascia: **Spento** (all'inizio),
+  una **temperatura di riposo**, oppure **Auto**. Auto imposta solo la modalità automatica e non tocca la temperatura:
+  il termostato torna al suo programma (con Tado, quello dell'app Tado). Compare solo per i termostati che hanno la
+  modalità automatica; in un programma condiviso con uno che non ce l'ha, quello viene spento.
 - All'inizio di una fascia il termostato viene impostato **anche se era già acceso**: la temperatura la decide la fascia.
 - Una temperatura **cambiata a mano** durante la fascia resta fino alla fine; spento a mano, resta spento.
 - **Fasce sovrapposte**: vale quella cominciata per ultima; quando finisce si torna all'altra.

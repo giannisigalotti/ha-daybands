@@ -59,7 +59,10 @@ class House:
         else:
             mode = call.data.get("hvac_mode", "heat" if mode == "off" else mode)
             temperature = call.data.get("temperature", temperature)
-        self.hass.states.async_set(entity_id, mode, {"temperature": temperature})
+        attributes = dict(old.attributes) if old else {}
+        self.hass.states.async_set(
+            entity_id, mode, {**attributes, "temperature": temperature}
+        )
 
     async def _service(self, call: ServiceCall) -> None:
         entity_id = call.data["entity_id"]
@@ -81,9 +84,11 @@ class House:
         calls, self.calls = self.calls, []
         return calls
 
-    async def set(self, entity_id: str, state: str) -> None:
+    async def set(
+        self, entity_id: str, state: str, attributes: dict | None = None
+    ) -> None:
         """Someone, or the device itself, changes a state."""
-        self.hass.states.async_set(entity_id, state)
+        self.hass.states.async_set(entity_id, state, attributes)
         await self.hass.async_block_till_done()
 
     def clock(self, when: str) -> datetime:

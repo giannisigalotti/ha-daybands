@@ -22,7 +22,7 @@ Home Assistant does the switching, so it has to be on.
 
 ## Features
 - **Bands** (on at the start, off at the end): `switch`, `light`, `fan`, `input_boolean`, `valve`.
-- **Thermostats** (`climate`): a temperature and a mode for each band, off or a rest temperature outside of them.
+- **Thermostats** (`climate`): a temperature and a mode for each band; outside of them off, a rest temperature or back to auto.
 - **Runs** (once, at a given time): `script`, `scene`.
 - Fixed times or **sunrise and sunset**, earlier or later; bands can cross midnight.
 - A band ends after a duration, set to the minute, **at a time of day**, or **until sunrise or sunset**.
@@ -267,8 +267,10 @@ A band of a `climate` entity sets a **mode** (only those the thermostat has) and
 step, limits and unit). For a thermostat the buttons are **Band**, **Set** (to a temperature, with no end) and
 **Switch off**.
 
-- **Outside of bands**, one rule for each thermostat: **Off** (the default), or a **rest temperature**, applied when
-  a band ends.
+- **Outside of bands**, one rule for each thermostat, applied when a band ends: **Off** (the default), a **rest
+  temperature**, or **Auto**. Auto only sets the auto mode and leaves the temperature alone: the thermostat goes back
+  to its own schedule (with Tado, the one of the Tado app). It is offered only for thermostats that have the auto
+  mode; in a program shared with one that has none, that one is switched off instead.
 - At the start of a band the thermostat is set **also if it was on already**: the band decides the temperature.
 - A temperature **changed by hand** during a band is kept until the band ends; switched off by hand, it stays off.
 - **Overlapping bands**: the one that started last wins; when it ends, the other one is applied again.

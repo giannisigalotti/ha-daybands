@@ -35,6 +35,7 @@ const TEXTS = {
     for: "for",
     runs: "runs at",
     until: "until",
+    sinceYesterday: "since yesterday",
     sunrise: "sunrise",
     sunset: "sunset",
     missing: "Not found in Home Assistant",
@@ -272,6 +273,7 @@ const TEXTS = {
     for: "per",
     runs: "esegue alle",
     until: "fino alle",
+    sinceYesterday: "da ieri",
     sunrise: "alba",
     sunset: "tramonto",
     missing: "Non trovato in Home Assistant",
@@ -509,6 +511,7 @@ const TEXTS = {
     for: "für",
     runs: "läuft um",
     until: "bis",
+    sinceYesterday: "seit gestern",
     sunrise: "Sonnenaufgang",
     sunset: "Sonnenuntergang",
     missing: "In Home Assistant nicht gefunden",
@@ -746,6 +749,7 @@ const TEXTS = {
     for: "voor",
     runs: "draait om",
     until: "tot",
+    sinceYesterday: "sinds gisteren",
     sunrise: "zonsopkomst",
     sunset: "zonsondergang",
     missing: "Niet gevonden in Home Assistant",
@@ -983,6 +987,7 @@ const TEXTS = {
     for: "pendant",
     runs: "exécuté à",
     until: "jusqu'à",
+    sinceYesterday: "depuis hier",
     sunrise: "lever du soleil",
     sunset: "coucher du soleil",
     missing: "Introuvable dans Home Assistant",
@@ -1220,6 +1225,7 @@ const TEXTS = {
     for: "durante",
     runs: "se ejecuta a las",
     until: "hasta",
+    sinceYesterday: "desde ayer",
     sunrise: "amanecer",
     sunset: "atardecer",
     missing: "No encontrado en Home Assistant",
@@ -1622,7 +1628,8 @@ const untilText = (item, t) =>
 
 const describe = (mark, t) => {
   const { item } = mark;
-  if (mark.spill) return `${t.until} ${clock(mark.to)}`;
+  // Begun the evening before: said as the calendar says it.
+  if (mark.spill) return `${t.sinceYesterday}, ${t.until} ${clock(mark.to)}`;
   let when = mark.from === null ? "" : clock(mark.from);
   if (item.mode !== "time") {
     const sign = item.start < 0 ? "−" : "+";
@@ -1635,6 +1642,15 @@ const describe = (mark, t) => {
   if (item.until) return `${when} ${untilText(item, t)}`;
   if (item.kind === "band") return `${when} ${t.for} ${length(item.duration)}`;
   return item.mode === "time" ? `${t.runs} ${when}` : when;
+};
+
+// "until 09:30", after a band that lasts a given time: no sums to do in one's
+// head. A band that ends with the sun, or at a set time, already says it.
+const endText = (mark, t) => {
+  const { item } = mark;
+  if (mark.spill || mark.from === null || item.kind !== "band" || item.until || item.action || !item.duration) return "";
+  // The hour stays with its words when the line breaks.
+  return `${t.until} ${clock((mark.from + item.duration) % DAY)}`.replaceAll(" ", "\u00a0");
 };
 
 // Date, weekday (0 = Monday) and minutes of a moment in the zone of Home Assistant.
@@ -2354,6 +2370,8 @@ class DayBandsCard extends HTMLElement {
             .map((mark) => {
               let text = describe(mark, t);
               if (climate && mark.item.target && mark.item.action !== "off") text += ` ${t.climate.at} ${targetText(mark.item.target, t)}`;
+              const end = endText(mark, t);
+              if (end) text += ` ${end}`;
               // What runs on from yesterday has already passed its condition.
               return mark.item.only_if && !mark.spill ? `${text}, ${conditionText(mark.item, t, this._stateName)}` : text;
             })
@@ -4011,4 +4029,4 @@ window.customCards.push({
 });
 
 // Pure functions, for the tests.
-DayBandsCard.logic = { endOn, neverRuns, setEnd, typedDuration, durationFrom, conditions, conditionText, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS };
+DayBandsCard.logic = { endText, endOn, neverRuns, setEnd, typedDuration, durationFrom, conditions, conditionText, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, TEXTS };

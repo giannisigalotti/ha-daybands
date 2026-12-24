@@ -20,7 +20,7 @@ globalThis.customElements = {
 require(process.argv[1]);
 require(process.argv[2]);
 setImmediate(() => {
-  const { monthCells, shiftMonth, daysNeeded, byDay, whenText, actionsFor, oneEach, TEXTS } = registry["daybands-calendar-card"].logic;
+  const { monthCells, shiftMonth, daysNeeded, byDay, whenText, endOf, actionsFor, oneEach, TEXTS } = registry["daybands-calendar-card"].logic;
   const zone = "Europe/Rome";
   const at = (start, end, more = {}) => ({ start, end, event_id: null, event: null, skipped_by: null, suspended: false, ...more });
   const night = at("2026-12-12T22:00:00+00:00", "2026-12-13T02:00:00+00:00");
@@ -41,6 +41,12 @@ setImmediate(() => {
     ],
     byDay: [before, Date.parse(night.end)].map((now) => [...byDay([night, morning, run], zone, "2026-12-13", now)].map(([d, l]) => [d, l.length])),
     when: [whenText(night, zone, TEXTS.it, "2026-12-13"), whenText(night, zone, TEXTS.it), whenText(morning, zone, TEXTS.it, "2026-12-13"), whenText(run, zone, TEXTS.it)],
+    // Across midnight; not again when it began the day before; across the change of the clock.
+    endsAt: [
+      endOf(night, zone, TEXTS.it, "2026-12-12"), endOf(night, zone, TEXTS.it, "2026-12-13"), endOf(morning, zone, TEXTS.it, "2026-12-13"),
+      endOf(run, zone, TEXTS.it), endOf({ ...morning, action: "on" }, zone, TEXTS.it),
+      endOf(at("2027-03-28T00:00:00+00:00", "2027-03-28T02:00:00+00:00"), zone, TEXTS.it, "2027-03-28"),
+    ],
     actions: [
       actionsFor(morning, anna, before), actionsFor(morning, admin, before),
       actionsFor(once, anna, before), actionsFor(once, bob, before), actionsFor(once, admin, before),
@@ -93,6 +99,14 @@ def test_logic() -> None:
         "23:00 per 4h",
         "07:00 per 10′",
         "esegue alle 23:00",
+    ]
+    assert out["endsAt"] == [
+        " fino\u00a0alle\u00a003:00",
+        "",
+        " fino\u00a0alle\u00a007:10",
+        "",
+        "",
+        " fino\u00a0alle\u00a004:00",
     ]
     assert out["actions"] == [
         ["skip"],

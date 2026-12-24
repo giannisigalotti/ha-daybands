@@ -16,7 +16,7 @@ globalThis.HTMLElement = class {};
 globalThis.window = globalThis;
 globalThis.customElements = { define: (name, cls) => (registry[name] = cls) };
 require(process.argv[1]);
-const { endOn, setEnd, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, nowIn, cssColor, weekRows, statusText, entriesOf, matching, typedDuration, durationFrom, conditions, conditionText, TEXTS } = registry["daybands-card"].logic;
+const { endOn, setEnd, copyItems, overlapping, summary, daysText, stepDuration, newItem, setMode, marksOf, describe, endText, nowIn, cssColor, weekRows, statusText, entriesOf, matching, typedDuration, durationFrom, conditions, conditionText, TEXTS } = registry["daybands-card"].logic;
 const { ownLook, lookToImport } = registry["daybands-card"].shared;
 const day = (...on) => [0, 1, 2, 3, 4, 5, 6].map((d) => on.includes(d));
 const band = { kind: "band", mode: "time", start: 1380, duration: 120, days: day(4) };
@@ -55,7 +55,9 @@ const changed = newItem("light");
 setEnd(changed, "sunset");
 const withSun = structuredClone(changed);
 setEnd(changed, "duration");
+const ending = (item, d) => marksOf([item], d, sun).map((m) => endText(m, TEXTS.it));
 console.log(JSON.stringify({
+  endTexts: [ending(band, 4), ending(band, 5), ending(sunset, 0), ending(run, 0), ending(night, 0), ending({ ...band, action: "on" }, 4)],
   ends: [endOn(night, 0, sun), endOn({ ...night, start: 300 }, 0, sun), endOn(dusk, 0, sun), endOn(late2, 0, sun)],
   untilMarks: [marksOf([night], 0, sun), marksOf([night], 1, sun), marksOf([late2], 0, sun)].map((l) => l.map((m) => [m.from, m.to])),
   untilWords: [summary(night, TEXTS.it), text([dusk], 0), text([night], 1), summary(dusk, TEXTS.en)],
@@ -119,11 +121,21 @@ def test_logic() -> None:
     # Until sunrise at 06:00 plus 15: the next morning, or this one if it is ahead.
     # Until sunset at 18:00 minus 30: the same day, or not at all.
     assert out["ends"] == [1815, 375, 1050, None]
+    # The end after a band that lasts a given time; not after one running on from
+    # yesterday, a run, a band that ends with the sun or a switch.
+    assert out["endTexts"] == [
+        ["fino\u00a0alle\u00a001:00"],
+        [""],
+        ["fino\u00a0alle\u00a022:40"],
+        [""],
+        [""],
+        [""],
+    ]
     assert out["untilMarks"] == [[[1320, 1440]], [[0, 375]], []]
     assert out["untilWords"] == [
         "22:00 · fino all'alba +15′",
         ["09:00 fino al tramonto −30′"],
-        ["fino alle 06:15"],
+        ["da ieri, fino alle 06:15"],
         "09:00 · until sunset −30′",
     ]
     assert out["setEnd"] == [{"mode": "sunset", "offset": 0}, 0, False, 60]
@@ -131,7 +143,7 @@ def test_logic() -> None:
     assert out["saturday"] == [[0, 60]]
     assert out["texts"] == [
         ["23:00 per 2h"],
-        ["fino alle 01:00"],
+        ["da ieri, fino alle 01:00"],
         ["tramonto −20′ per 5h"],
         ["esegue alle 23:00"],
     ]

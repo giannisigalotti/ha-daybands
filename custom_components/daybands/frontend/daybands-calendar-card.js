@@ -607,6 +607,14 @@ const define = (shared) => {
     return `${clock(start.minutes)} ${t.for} ${length(minutes)}`;
   };
 
+  // " until 09:30", after the time of something that lasts, when it began that day.
+  const endOf = (occurrence, timeZone, t, date) => {
+    const start = nowIn(timeZone, new Date(occurrence.start));
+    if (occurrence.action || Date.parse(occurrence.end) <= Date.parse(occurrence.start) || (date && start.date < date)) return "";
+    // The words stay with the hour when the line breaks.
+    return ` ${`${t.until} ${clock(nowIn(timeZone, new Date(occurrence.end)).minutes)}`.replaceAll(" ", "\u00a0")}`;
+  };
+
   const isOver = (occurrence, now) => Math.max(Date.parse(occurrence.start), Date.parse(occurrence.end)) <= now;
 
   // What this user may do with an occurrence. The engine checks it again.
@@ -923,6 +931,7 @@ const define = (shared) => {
       if (occurrence.target && occurrence.action !== "off" && members.some((o) => isClimate(o.entity_id))) {
         parts[0] += ` ${base.climate.at} ${targetText(occurrence.target, base)}`;
       }
+      parts[0] += endOf(occurrence, this._hass.config.time_zone, t, date);
       if (occurrence.only_if) parts.push(conditionText(occurrence, base, this._stateName));
       if (occurrence.event?.note) parts.push(occurrence.event.note);
       else if (occurrence.event) parts.push(occurrence.event.user_name);
@@ -1729,7 +1738,7 @@ const define = (shared) => {
     }
   }
 
-  DayBandsCalendarCard.logic = { monthCells, shiftMonth, daysNeeded, byDay, whenText, actionsFor, oneEach, TEXTS };
+  DayBandsCalendarCard.logic = { monthCells, shiftMonth, daysNeeded, byDay, whenText, endOf, actionsFor, oneEach, TEXTS };
   customElements.define("daybands-calendar-card", DayBandsCalendarCard);
   customElements.define("daybands-calendar-card-editor", DayBandsCalendarCardEditor);
 

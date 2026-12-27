@@ -211,6 +211,12 @@ un amministratore apre la card, se l'oggetto non ne ha già di suoi.
 - **Più oggetti in un evento**: spuntane fino a 20. Inizio, durata, nota e "Solo se" valgono per tutti. Script e
   scene, che non hanno durata, si scelgono solo tra loro. Chi non è amministratore deve essere abilitato su ciascuno,
   e conta il limite più basso.
+- **Filtri**: due righe di tasti scelgono cosa si vede. **Tipo**: programmi settimanali, eventi singoli. **Gruppi**:
+  quelli che crei nell'editor della card, ognuno con nome, icona e oggetti; **Altro** raccoglie ciò che non è in nessun
+  gruppo. Una voce si vede se il suo tipo è acceso e lo è almeno uno dei suoi gruppi. I filtri cambiano solo la vista:
+  ciò che è nascosto continua a funzionare. Con la card stretta stanno dietro **Filtra**. Ogni dispositivo ricorda la
+  sua scelta e **Mostra tutto** riaccende tutto. Nell'editor scegli anche cosa è acceso all'apertura; se cambi quel
+  predefinito, sostituisce la scelta che ogni dispositivo aveva fatto.
 - **Salta questa volta** toglie una sola ripetizione, o un evento. Lo possono fare tutti, si vede chi l'ha fatto e si
   può annullare. Se è in corso, l'oggetto si spegne, se l'aveva acceso Day Bands.
 - **Ogni settimana** (amministratori): aggiungendo, apre il programma settimanale dell'oggetto scelto, oppure, con più
@@ -231,6 +237,21 @@ un amministratore apre la card, se l'oggetto non ne ha già di suoi.
 | `compact` | Righe compatte | `false` |
 | `read_only` | Sola consultazione: non si aggiunge né si cambia. Non è un permesso | `false` |
 | `entities` | Mostra solo questi oggetti | tutti |
+| `types` | Tipi accesi all'apertura: `weekly`, `once` | entrambi |
+| `groups` | Gruppi di filtri: `name`, `icon`, `entities`; `off: true` per partire spento | nessuno |
+| `other` | `false` per partire con **Altro** spento | `true` |
+
+```yaml
+type: custom:daybands-calendar-card
+groups:
+  - name: Riscaldamento
+    icon: mdi:fire
+    entities: [climate.soggiorno]
+  - name: Natale
+    icon: mdi:pine-tree
+    entities: [switch.luci_natale, switch.alberetto_natale]
+    off: true
+```
 
 ## Schermi grandi
 Da 640 pixel di larghezza in su le due card affiancano due cose: il calendario mese e giorno (e su due colonne

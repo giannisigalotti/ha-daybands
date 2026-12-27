@@ -197,3 +197,24 @@ Richiesta dallo stesso utente: l'aspetto dato a un oggetto in una card deve vale
   i due punti. Ora sono **due caselle, ore e minuti**, tutte e due col tastierino numerico; una vuota vale 0.
   Se non c'è spazio, «Durata» va sopra le caselle.
 - Tasti − e + come prima. Il dato salvato resta in minuti: nessuna migrazione. Vale anche nel calendario.
+
+## Calendario: tipo e gruppi (27/12/2026)
+Scelto sul disegno. Tasti rapidi nella card calendario per filtrare la vista; le programmazioni non cambiano.
+
+- **Tipo:** «Settimanali» ed «Eventi singoli» (un evento ha `event_id`).
+- **Gruppi:** definiti nell'editor della card (nome, icona, oggetti) e salvati nella **singola card**, non
+  nell'integrazione. Configurazione: `groups: [{name, icon, entities}]`.
+- **Altro:** compare da solo, se ci sono gruppi e qualche oggetto non è in nessuno.
+- Si vede una voce se il suo tipo è acceso e almeno uno dei suoi gruppi è acceso.
+- **Memoria per dispositivo** (`localStorage`): si salva ciò che è spento, così un gruppo nuovo si vede.
+- Senza gruppi resta solo la riga «Tipo». I tasti valgono anche con `read_only`.
+- I filtri valgono per elenco del giorno, pallini e anelli del mese e «Prossimo»; non per il nuovo evento.
+- **Predefiniti nella card** (`types`, nell'editor): i filtri accesi all'apertura; nessuno spuntato = tutto. Il
+  dispositivo ricorda le modifiche finché il predefinito non cambia. I gruppi avranno la stessa scelta.
+- Contatore delle voci nascoste e «Mostra tutto».
+- Sul telefono (card stretta) le righe sono richiuse in un tasto «Filtra»; con la card larga sono sempre aperte.
+
+### Passi
+1. Filtro e tasti nella card (vista giorno, mese e larga), memoria per dispositivo, testi nelle sei lingue, test.
+2. Gruppi nell'editor della card, test.
+3. Prova con dati di esempio e schermate; poi dal vivo, README (en, it) e rilascio 0.8.0 (col via).

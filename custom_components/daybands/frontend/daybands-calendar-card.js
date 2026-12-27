@@ -61,6 +61,16 @@ const TEXTS = {
     drop: "Delete from the weekly schedule",
     confirmDrop: (what, names) => `Delete "${what}" of ${names}?\nIt goes for every week, on all its days, not only on this date.`,
     monthHint: "Dots: weekly schedules. Circle: one-off events.",
+    filterButton: "Filter",
+    filterKind: "Type",
+    filterWeekly: "Weekly",
+    filterOnce: "One-off events",
+    filterActive: "on",
+    filterGroups: "Groups",
+    filterOther: "Other",
+    showAll: "Show all",
+    hidden: (n) => (n === 1 ? "1 hidden" : `${n} hidden`),
+    filteredOut: "Nothing to show with these filters",
     more: "More",
     permissions: "Who may add",
     permissionsHint: "Objects on which everybody may create one-off events, and for how long at most. Only administrators see this page.",
@@ -87,6 +97,15 @@ const TEXTS = {
       view: "Initial view (narrow layout)",
       compact: "Compact rows",
       read_only: "View only: nothing can be added or changed",
+      types: "Filters on when the card opens (none ticked: all)",
+      groups: "Groups of filters",
+      groupAdd: "+ Add a group",
+      groupName: "Name",
+      groupIcon: "Icon",
+      groupObjects: "Objects",
+      groupOn: "On when the card opens",
+      groupRemove: "Delete the group",
+      otherOn: "“Other” on when the card opens",
     },
     layouts: { auto: "Automatic, by width", narrow: "Always narrow", wide: "Always side by side" },
     objectsHint: "None chosen: everything is shown.",
@@ -148,6 +167,16 @@ const TEXTS = {
     drop: "Elimina dal programma settimanale",
     confirmDrop: (what, names) => `Eliminare "${what}" di ${names}?\nSparisce da tutte le settimane, in tutti i suoi giorni, non solo da questa data.`,
     monthHint: "Puntini: programmi settimanali. Cerchio: eventi di una volta.",
+    filterButton: "Filtra",
+    filterKind: "Tipo",
+    filterWeekly: "Settimanali",
+    filterOnce: "Eventi singoli",
+    filterActive: "attivo",
+    filterGroups: "Gruppi",
+    filterOther: "Altro",
+    showAll: "Mostra tutto",
+    hidden: (n) => (n === 1 ? "1 nascosta" : `${n} nascoste`),
+    filteredOut: "Niente da mostrare con questi filtri",
     more: "Altro",
     permissions: "Chi può aggiungere",
     permissionsHint: "Oggetti su cui tutti possono creare eventi di una volta, e per quanto al massimo. Solo l'amministratore vede questa pagina.",
@@ -174,6 +203,15 @@ const TEXTS = {
       view: "Vista iniziale (disposizione stretta)",
       compact: "Righe compatte",
       read_only: "Solo consultazione: non si aggiunge e non si cambia nulla",
+      types: "Filtri attivi all'apertura (nessuno spuntato: tutto)",
+      groups: "Gruppi di filtri",
+      groupAdd: "+ Aggiungi un gruppo",
+      groupName: "Nome",
+      groupIcon: "Icona",
+      groupObjects: "Oggetti",
+      groupOn: "Acceso all'apertura",
+      groupRemove: "Elimina il gruppo",
+      otherOn: "«Altro» acceso all'apertura",
     },
     layouts: { auto: "Automatica, secondo la larghezza", narrow: "Sempre stretta", wide: "Sempre affiancata" },
     objectsHint: "Nessuno scelto: si vede tutto.",
@@ -235,6 +273,16 @@ const TEXTS = {
     drop: "Aus dem Wochenplan löschen",
     confirmDrop: (what, names) => `„${what}“ von ${names} löschen?\nEs gilt für jede Woche, an allen seinen Tagen, nicht nur an diesem Datum.`,
     monthHint: "Punkte: Wochenpläne. Kreis: einmalige Termine.",
+    filterButton: "Filtern",
+    filterKind: "Art",
+    filterWeekly: "Wöchentlich",
+    filterOnce: "Einmalige Termine",
+    filterActive: "aktiv",
+    filterGroups: "Gruppen",
+    filterOther: "Sonstige",
+    showAll: "Alle zeigen",
+    hidden: (n) => (`${n} ausgeblendet`),
+    filteredOut: "Mit diesen Filtern gibt es nichts zu zeigen",
     more: "Mehr",
     permissions: "Wer hinzufügen darf",
     permissionsHint: "Objekte, für die alle einmalige Termine anlegen dürfen, und wie lange höchstens. Nur Administratoren sehen diese Seite.",
@@ -261,6 +309,15 @@ const TEXTS = {
       view: "Erste Ansicht (schmale Anordnung)",
       compact: "Kompakte Zeilen",
       read_only: "Nur ansehen: nichts kann hinzugefügt oder geändert werden",
+      types: "Beim Öffnen aktive Filter (keiner gewählt: alles)",
+      groups: "Filtergruppen",
+      groupAdd: "+ Gruppe hinzufügen",
+      groupName: "Name",
+      groupIcon: "Symbol",
+      groupObjects: "Objekte",
+      groupOn: "Beim Öffnen an",
+      groupRemove: "Gruppe löschen",
+      otherOn: "„Sonstige“ beim Öffnen an",
     },
     layouts: { auto: "Automatisch, nach Breite", narrow: "Immer schmal", wide: "Immer nebeneinander" },
     objectsHint: "Keine gewählt: alles wird gezeigt.",
@@ -322,6 +379,16 @@ const TEXTS = {
     drop: "Uit het weekschema verwijderen",
     confirmDrop: (what, names) => `"${what}" van ${names} verwijderen?\nHet geldt voor elke week, op al zijn dagen, niet alleen op deze datum.`,
     monthHint: "Stippen: weekschema's. Cirkel: eenmalige gebeurtenissen.",
+    filterButton: "Filteren",
+    filterKind: "Soort",
+    filterWeekly: "Wekelijks",
+    filterOnce: "Eenmalig",
+    filterActive: "actief",
+    filterGroups: "Groepen",
+    filterOther: "Overige",
+    showAll: "Alles tonen",
+    hidden: (n) => (`${n} verborgen`),
+    filteredOut: "Niets te tonen met deze filters",
     more: "Meer",
     permissions: "Wie mag toevoegen",
     permissionsHint: "Objecten waarop iedereen eenmalige gebeurtenissen mag maken, en hoe lang maximaal. Alleen beheerders zien deze pagina.",
@@ -348,6 +415,15 @@ const TEXTS = {
       view: "Eerste weergave (smalle indeling)",
       compact: "Compacte rijen",
       read_only: "Alleen bekijken: niets kan worden toegevoegd of gewijzigd",
+      types: "Filters aan bij openen (niets aangevinkt: alles)",
+      groups: "Filtergroepen",
+      groupAdd: "+ Groep toevoegen",
+      groupName: "Naam",
+      groupIcon: "Pictogram",
+      groupObjects: "Objecten",
+      groupOn: "Aan bij openen",
+      groupRemove: "Groep verwijderen",
+      otherOn: "‘Overige’ aan bij openen",
     },
     layouts: { auto: "Automatisch, op breedte", narrow: "Altijd smal", wide: "Altijd naast elkaar" },
     objectsHint: "Niets gekozen: alles wordt getoond.",
@@ -409,6 +485,16 @@ const TEXTS = {
     drop: "Supprimer du planning hebdomadaire",
     confirmDrop: (what, names) => `Supprimer « ${what} » de ${names} ?\nCela vaut pour chaque semaine, tous ses jours, pas seulement à cette date.`,
     monthHint: "Points : plannings hebdomadaires. Cercle : événements ponctuels.",
+    filterButton: "Filtrer",
+    filterKind: "Type",
+    filterWeekly: "Hebdomadaires",
+    filterOnce: "Ponctuels",
+    filterActive: "actif",
+    filterGroups: "Groupes",
+    filterOther: "Autres",
+    showAll: "Tout afficher",
+    hidden: (n) => (n === 1 ? "1 masqué" : `${n} masqués`),
+    filteredOut: "Rien à afficher avec ces filtres",
     more: "Plus",
     permissions: "Qui peut ajouter",
     permissionsHint: "Objets sur lesquels tout le monde peut créer des événements ponctuels, et pour combien de temps au maximum. Seuls les administrateurs voient cette page.",
@@ -435,6 +521,15 @@ const TEXTS = {
       view: "Vue initiale (disposition étroite)",
       compact: "Lignes compactes",
       read_only: "Consultation seule : rien ne peut être ajouté ni modifié",
+      types: "Filtres actifs à l'ouverture (aucun coché : tout)",
+      groups: "Groupes de filtres",
+      groupAdd: "+ Ajouter un groupe",
+      groupName: "Nom",
+      groupIcon: "Icône",
+      groupObjects: "Objets",
+      groupOn: "Actif à l'ouverture",
+      groupRemove: "Supprimer le groupe",
+      otherOn: "« Autres » actif à l'ouverture",
     },
     layouts: { auto: "Automatique, selon la largeur", narrow: "Toujours étroite", wide: "Toujours côte à côte" },
     objectsHint: "Aucun choisi : tout est affiché.",
@@ -496,6 +591,16 @@ const TEXTS = {
     drop: "Eliminar del horario semanal",
     confirmDrop: (what, names) => `¿Eliminar «${what}» de ${names}?\nVale para todas las semanas, en todos sus días, no solo en esta fecha.`,
     monthHint: "Puntos: horarios semanales. Círculo: eventos únicos.",
+    filterButton: "Filtrar",
+    filterKind: "Tipo",
+    filterWeekly: "Semanales",
+    filterOnce: "Eventos únicos",
+    filterActive: "activo",
+    filterGroups: "Grupos",
+    filterOther: "Otros",
+    showAll: "Mostrar todo",
+    hidden: (n) => (n === 1 ? "1 oculto" : `${n} ocultos`),
+    filteredOut: "Nada que mostrar con estos filtros",
     more: "Más",
     permissions: "Quién puede añadir",
     permissionsHint: "Objetos en los que cualquiera puede crear eventos únicos, y durante cuánto tiempo como máximo. Solo los administradores ven esta página.",
@@ -522,6 +627,15 @@ const TEXTS = {
       view: "Vista inicial (disposición estrecha)",
       compact: "Filas compactas",
       read_only: "Solo ver: no se puede añadir ni cambiar nada",
+      types: "Filtros activos al abrir (ninguno marcado: todo)",
+      groups: "Grupos de filtros",
+      groupAdd: "+ Añadir un grupo",
+      groupName: "Nombre",
+      groupIcon: "Icono",
+      groupObjects: "Objetos",
+      groupOn: "Activo al abrir",
+      groupRemove: "Eliminar el grupo",
+      otherOn: "«Otros» activo al abrir",
     },
     layouts: { auto: "Automática, según el ancho", narrow: "Siempre estrecha", wide: "Siempre lado a lado" },
     objectsHint: "Ninguno elegido: se muestra todo.",
@@ -598,6 +712,43 @@ const define = (shared) => {
     return new Map([...days].sort(([a], [b]) => a.localeCompare(b)));
   };
 
+  // The groups that can be switched: those with a name and some objects. Two
+  // with the same name are one.
+  const groupsOf = (config) => {
+    const groups = new Map();
+    for (const { name, icon, entities, off } of config.groups || []) {
+      if (!name?.trim() || !entities?.length) continue;
+      const key = `g:${name.trim()}`;
+      const group = groups.get(key) || { key, name: name.trim(), icon: "", entities: [], off: false };
+      groups.set(key, { ...group, icon: group.icon || icon || "", entities: [...group.entities, ...entities], off: group.off || Boolean(off) });
+    }
+    return [...groups.values()];
+  };
+
+  // What the filters of the card leave: its type is on, and so is one of the
+  // groups of its object, or "other" when it has none. A one-off event is what
+  // has an event.
+  const filtered = (occurrences, hidden, groups = []) => {
+    if (!hidden.size) return occurrences;
+    return occurrences.filter((o) => {
+      if (hidden.has(o.event_id ? "once" : "weekly")) return false;
+      if (!groups.length) return true;
+      const mine = groups.filter((group) => group.entities.includes(o.entity_id));
+      return mine.length ? mine.some((group) => !hidden.has(group.key)) : !hidden.has("other");
+    });
+  };
+
+  // Off when the card opens: the types its configuration does not tick (none
+  // ticked is all), and the groups it says.
+  const hiddenByDefault = (config) => {
+    const groups = groupsOf(config);
+    return [
+      ...(config.types?.length ? ["weekly", "once"].filter((type) => !config.types.includes(type)) : []),
+      ...groups.filter((group) => group.off).map((group) => group.key),
+      ...(groups.length && config.other === false ? ["other"] : []),
+    ];
+  };
+
   const whenText = (occurrence, timeZone, t, date, does) => {
     const start = nowIn(timeZone, new Date(occurrence.start));
     const minutes = Math.round((Date.parse(occurrence.end) - Date.parse(occurrence.start)) / 60000);
@@ -647,6 +798,16 @@ const define = (shared) => {
   };
 
   const EXTRA = `
+    .filters { display: flex; flex-direction: column; gap: 8px; }
+    .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .chips > span { min-width: 40px; font-size: 13px; color: var(--db-muted); }
+    .chips button, .filters .open { min-height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; border: 1px solid var(--divider-color); }
+    .chips button[aria-pressed="true"] { border-color: var(--primary-color); color: var(--primary-color);
+      background: color-mix(in srgb, var(--primary-color) 14%, transparent); }
+    .chips button[aria-pressed="false"] { color: var(--db-muted); }
+    .chips ha-icon { --mdc-icon-size: 16px; margin-right: 6px; }
+    .filters .open { align-self: flex-start; }
+    .hidden-count { display: flex; justify-content: flex-end; align-items: center; gap: 12px; font-size: 13px; color: var(--db-muted); }
     .icons { display: flex; flex: none; }
     .icons .icon { background: color-mix(in srgb, var(--object) 22%, var(--card-background-color)); }
     .icons .icon + .icon { margin-left: -14px; }
@@ -719,7 +880,45 @@ const define = (shared) => {
       this._day = null;
       this._far = false;
       this._menu = false;
+      this._groups = groupsOf(this._config);
+      this._hidden = this._readHidden();
+      this._filtersOpen = false;
       if (this._hass) this._subscribe();
+    }
+
+    // Cards have no id: the page, the title and the objects tell them apart.
+    get _storageKey() {
+      const what = [this._config.title || "", ...this._entries.map((entry) => entry.entity)];
+      return `daybands-calendar:${window.location?.pathname || ""}:${what.join(",")}`;
+    }
+
+    // What is switched off on this device, so that a filter added later is on. A
+    // new default in the configuration wins over the choice made before it.
+    _readHidden() {
+      const usual = hiddenByDefault(this._config);
+      try {
+        const kept = JSON.parse(window.localStorage.getItem(this._storageKey));
+        // A group that is gone leaves nothing switched off behind.
+        const known = new Set(["weekly", "once", "other", ...this._groups.map((group) => group.key)]);
+        if (kept && kept.usual === usual.join()) return new Set(kept.off.filter((key) => known.has(key)));
+      } catch {
+        // Nothing kept, or nothing to keep it in.
+      }
+      return new Set(usual);
+    }
+
+    _setHidden(hidden) {
+      this._hidden = hidden;
+      try {
+        const usual = hiddenByDefault(this._config).join();
+        window.localStorage.setItem(this._storageKey, JSON.stringify({ usual, off: [...hidden] }));
+      } catch {
+        // No storage on this device: the choice lasts as long as the page.
+      }
+    }
+
+    get _visible() {
+      return filtered(this._data.occurrences, this._hidden, this._groups);
     }
 
     set hass(hass) {
@@ -837,7 +1036,7 @@ const define = (shared) => {
     // With nothing on the day shown or after it, look further ahead. True if it asked again.
     _widen() {
       if (this._far || this._monthShown || !this._data) return false;
-      const days = byDay(this._data.occurrences, this._hass.config.time_zone, this._today);
+      const days = byDay(this._visible, this._hass.config.time_zone, this._today);
       if ([...days.keys()].some((date) => date >= this._shown)) return false;
       this._far = true;
       this._subscribe();
@@ -971,12 +1170,57 @@ const define = (shared) => {
       return this._canAdd ? `<button class="panel-save" data-act="new">${escapeHtml(textsFor(this._hass).add)}</button>` : "";
     }
 
+    // How many rows of a day the filters take away.
+    _hiddenOn(date) {
+      if (!this._hidden.size) return 0;
+      const rows = (occurrences) =>
+        oneEach(byDay(occurrences, this._hass.config.time_zone, this._today).get(date) || []).length;
+      return rows(this._data.occurrences) - rows(this._visible);
+    }
+
+    _emptyHtml(date) {
+      const t = textsFor(this._hass);
+      return `<div class="hint">${escapeHtml(this._hiddenOn(date) ? t.filteredOut : t.nothing)}</div>`;
+    }
+
+    // Always open where there is room; behind a button on a narrow card.
+    _filtersHtml() {
+      const t = textsFor(this._hass);
+      const count = this._hiddenOn(this._monthShown ? this._monthDay : this._shown);
+      const state = count ? t.hidden(count) : this._hidden.size ? t.filterActive : "";
+      const chip = (value, label, icon) =>
+        `<button data-act="filter" data-value="${escapeHtml(value)}" aria-pressed="${!this._hidden.has(value)}">${
+          icon ? `<ha-icon icon="${escapeHtml(icon)}"></ha-icon>` : ""
+        }${escapeHtml(label)}</button>`;
+      const grouped = new Set(this._groups.flatMap((group) => group.entities));
+      const other = this._data.occurrences.some((o) => !grouped.has(o.entity_id));
+      const groups = this._groups.length
+        ? `<div class="chips"><span>${escapeHtml(t.filterGroups)}</span>${this._groups
+            .map((group) => chip(group.key, group.name, group.icon))
+            .join("")}${other ? chip("other", t.filterOther) : ""}</div>`
+        : "";
+      const toggle = this._wide
+        ? ""
+        : `<button class="open" data-act="filters" aria-expanded="${this._filtersOpen}">${escapeHtml(
+            !this._filtersOpen && state ? `${t.filterButton} · ${state}` : t.filterButton,
+          )}</button>`;
+      const rows =
+        this._wide || this._filtersOpen
+          ? `<div class="chips"><span>${escapeHtml(t.filterKind)}</span>${chip("weekly", t.filterWeekly)}${chip("once", t.filterOnce)}</div>${groups}`
+          : "";
+      const reset =
+        this._hidden.size && (this._wide || this._filtersOpen)
+          ? `<div class="hidden-count">${count ? `<span>${escapeHtml(t.hidden(count))}</span>` : ""}<button class="link" data-act="show-all">${escapeHtml(t.showAll)}</button></div>`
+          : "";
+      return `<div class="filters">${toggle}${rows}${reset}</div>`;
+    }
+
     _dayHtml() {
       const t = textsFor(this._hass);
       const today = this._today;
       const shown = this._shown;
       const language = this._hass.locale?.language || "en";
-      const days = byDay(this._data.occurrences, this._hass.config.time_zone, today);
+      const days = byDay(this._visible, this._hass.config.time_zone, today);
       const found = days.get(shown) || [];
       const next = found.length ? null : [...days.keys()].find((date) => date > shown);
       const step = (by, label, arrow, disabled) =>
@@ -989,7 +1233,7 @@ const define = (shared) => {
         ? `<button class="link" data-act="goto" data-value="${next}">${escapeHtml(t.next)}: ${escapeHtml(dateText(next, language, { weekday: "long", day: "numeric", month: "long" }))} ›</button>`
         : "";
       return `<div class="nav">${step(-1, t.dayBefore, "‹", shown <= today)}${title}${step(1, t.dayAfter, "›", shown >= addDays(today, FAR_DAYS - 1))}</div>
-        ${list || `<div class="hint">${escapeHtml(t.nothing)}</div>`}${further}${this._addButton()}`;
+        ${list || this._emptyHtml(shown)}${further}${this._addButton()}`;
     }
 
     // The day chosen in the month, or a sensible one of the month shown.
@@ -1011,9 +1255,9 @@ const define = (shared) => {
       const t = textsFor(this._hass);
       const today = this._today;
       const selected = this._monthDay;
-      const shown = byDay(this._data.occurrences, this._hass.config.time_zone, today).get(selected) || [];
+      const shown = byDay(this._visible, this._hass.config.time_zone, today).get(selected) || [];
       return `<h4>${escapeHtml(this._dayTitle(selected))}</h4>
-        ${oneEach(shown).map((o) => this._occurrenceHtml(o, selected)).join("") || `<div class="hint">${escapeHtml(t.nothing)}</div>`}
+        ${oneEach(shown).map((o) => this._occurrenceHtml(o, selected)).join("") || this._emptyHtml(selected)}
         ${selected >= today ? this._addButton() : ""}`;
     }
 
@@ -1022,7 +1266,7 @@ const define = (shared) => {
       const base = textsOf(this._hass);
       const today = this._today;
       const language = this._hass.locale?.language || "en";
-      const days = byDay(this._data.occurrences, this._hass.config.time_zone, today);
+      const days = byDay(this._visible, this._hass.config.time_zone, today);
       const selected = this._monthDay;
       const cells = monthCells(this._month)
         .map(({ date, out }) => {
@@ -1498,7 +1742,16 @@ const define = (shared) => {
       let page = this._page;
       // Beside the condition the objects are still there to be chosen.
       if (page?.type === "condition" && (act === "entity" || act === "repeat")) page = this._page = page.form;
-      if (act === "menu") this._menu = !this._menu;
+      if (act === "filters") this._filtersOpen = !this._filtersOpen;
+      else if (act === "filter") {
+        const hidden = new Set(this._hidden);
+        if (!hidden.delete(value)) hidden.add(value);
+        this._setHidden(hidden);
+        return this._show();
+      } else if (act === "show-all") {
+        this._setHidden(new Set());
+        return this._show();
+      } else if (act === "menu") this._menu = !this._menu;
       else if (act === "permissions") {
         this._menu = false;
         const listed = [...new Set(this._data.occurrences.map((o) => o.entity_id))];
@@ -1672,7 +1925,7 @@ const define = (shared) => {
               .map((view) => `<button data-view="${view}" aria-pressed="${view === this._view}">${escapeHtml(t[view])}</button>`)
               .join("")}</div>`;
         const content = this._wide ? this._wideHtml() : this._view === "month" ? this._monthHtml() : this._dayHtml();
-        body = `${title || dots ? `<header>${title ? `<h1>${escapeHtml(title)}</h1>` : ""}${dots}</header>` : ""}${sheet}${views}${content}`;
+        body = `${title || dots ? `<header>${title ? `<h1>${escapeHtml(title)}</h1>` : ""}${dots}</header>` : ""}${sheet}${this._filtersHtml()}${views}${content}`;
       }
       this.shadowRoot.innerHTML = `<style>${STYLE}${EXTRA}</style><ha-card class="${this._config.compact ? "compact" : ""}">${body}</ha-card>`;
       const slot = this.shadowRoot.querySelector(".weekly");
@@ -1708,6 +1961,7 @@ const define = (shared) => {
         view: config.view === "month" ? "month" : "day",
         compact: config.compact ?? false,
         read_only: config.read_only ?? false,
+        types: config.types || [],
       };
     }
 
@@ -1720,15 +1974,114 @@ const define = (shared) => {
         { name: "view", selector: select([{ value: "day", label: t.day }, { value: "month", label: t.month }]) },
         { name: "compact", selector: { boolean: {} } },
         { name: "read_only", selector: { boolean: {} } },
+        {
+          name: "types",
+          selector: {
+            select: { multiple: true, mode: "list", options: [{ value: "weekly", label: t.filterWeekly }, { value: "once", label: t.filterOnce }] },
+          },
+        },
       ];
     }
 
     // An empty title is the usual one, and an empty list means every object.
     _clean(config) {
       const clean = { ...config };
+      // What is as usual is not written.
+      if (clean.groups) clean.groups = clean.groups.map(({ off, ...group }) => (off ? { ...group, off } : group));
+      if (!clean.groups?.length) delete clean.groups;
+      if (!clean.groups || clean.other !== false) delete clean.other;
       if (!clean.title) delete clean.title;
       if (!clean.entities.length) delete clean.entities;
+      if (!clean.types?.length) delete clean.types;
       return clean;
+    }
+
+    _build() {
+      super._build();
+      const box = document.createElement("div");
+      box.id = "groups";
+      this.shadowRoot.getElementById("general").after(box);
+    }
+
+    _render() {
+      super._render();
+      if (this.shadowRoot) this._renderGroups();
+    }
+
+    _setGroups(groups) {
+      this._emit({ ...this._config, groups });
+    }
+
+    // Built again only when a group comes or goes: typing keeps the focus.
+    _renderGroups() {
+      const t = textsFor(this._hass);
+      const base = textsOf(this._hass);
+      const root = this.shadowRoot.getElementById("groups");
+      const groups = this._config.groups || [];
+      const signature = `${groups.length}|${t.editor.groups}`;
+      if (signature !== this._groupsDrawn) {
+        this._groupsDrawn = signature;
+        root.innerHTML = `<h3>${escapeHtml(t.editor.groups)}</h3>`;
+        this._groupForms = groups.map((group, index) => {
+          const block = document.createElement("div");
+          block.className = "object";
+          block.innerHTML = `<div class="head"><button type="button" class="up remove">${escapeHtml(t.editor.groupRemove)}</button>${
+            index ? `<button type="button" class="up raise">↑ ${escapeHtml(base.editor.up)}</button>` : ""
+          }</div>`;
+          block.querySelector(".remove").addEventListener("click", () => {
+            this._groupsDrawn = null;
+            this._setGroups(this._config.groups.filter((_, i) => i !== index));
+          });
+          block.querySelector(".raise")?.addEventListener("click", () => {
+            const moved = [...this._config.groups];
+            [moved[index - 1], moved[index]] = [moved[index], moved[index - 1]];
+            this._setGroups(moved);
+          });
+          const listed = this._config.entities.map((entry) => entry.entity);
+          const which = listed.length ? { include_entities: listed } : { domain: Object.keys(DOMAINS) };
+          const schema = [
+            { name: "groupName", selector: { text: {} } },
+            { name: "groupIcon", selector: { icon: {} } },
+            { name: "groupObjects", selector: { entity: { multiple: true, ...which } } },
+            { name: "groupOn", selector: { boolean: {} } },
+          ];
+          const form = this._form(this._groupData(group), schema, (values) => {
+            const changed = {
+              name: values.groupName || "",
+              ...(values.groupIcon ? { icon: values.groupIcon } : {}),
+              entities: values.groupObjects || [],
+              ...(values.groupOn ? {} : { off: true }),
+            };
+            this._setGroups(this._config.groups.map((other, i) => (i === index ? changed : other)));
+          });
+          block.append(form);
+          root.append(block);
+          return form;
+        });
+        const add = document.createElement("button");
+        add.type = "button";
+        add.className = "up add";
+        add.textContent = t.editor.groupAdd;
+        add.addEventListener("click", () => this._setGroups([...(this._config.groups || []), { name: "", entities: [] }]));
+        root.append(add);
+        this._otherForm = null;
+        if (groups.length) {
+          this._otherForm = this._form({ otherOn: this._config.other !== false }, [{ name: "otherOn", selector: { boolean: {} } }], (values) =>
+            this._emit({ ...this._config, other: values.otherOn }),
+          );
+          root.append(this._otherForm);
+        }
+        return;
+      }
+      this._groupForms.forEach((form, index) => {
+        form.hass = this._hass;
+        form.data = this._groupData(groups[index]);
+      });
+      if (this._otherForm) this._otherForm.data = { otherOn: this._config.other !== false };
+    }
+
+    _groupData(group) {
+      return { groupName: group.name || "", groupIcon: group.icon || "", groupObjects: group.entities || [], groupOn: !group.off };
     }
 
     // Without a list in the configuration there is still one to tick.
@@ -1738,7 +2091,7 @@ const define = (shared) => {
     }
   }
 
-  DayBandsCalendarCard.logic = { monthCells, shiftMonth, daysNeeded, byDay, whenText, endOf, actionsFor, oneEach, TEXTS };
+  DayBandsCalendarCard.logic = { groupsOf, hiddenByDefault, filtered, monthCells, shiftMonth, daysNeeded, byDay, whenText, endOf, actionsFor, oneEach, TEXTS };
   customElements.define("daybands-calendar-card", DayBandsCalendarCard);
   customElements.define("daybands-calendar-card-editor", DayBandsCalendarCardEditor);
 

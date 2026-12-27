@@ -20,7 +20,7 @@ globalThis.customElements = {
 require(process.argv[1]);
 require(process.argv[2]);
 setImmediate(() => {
-  const { monthCells, shiftMonth, daysNeeded, byDay, whenText, endOf, actionsFor, oneEach, TEXTS } = registry["daybands-calendar-card"].logic;
+  const { groupsOf, hiddenByDefault, filtered, monthCells, shiftMonth, daysNeeded, byDay, whenText, endOf, actionsFor, oneEach, TEXTS } = registry["daybands-calendar-card"].logic;
   const zone = "Europe/Rome";
   const at = (start, end, more = {}) => ({ start, end, event_id: null, event: null, skipped_by: null, suspended: false, ...more });
   const night = at("2026-12-12T22:00:00+00:00", "2026-12-13T02:00:00+00:00");
@@ -33,6 +33,20 @@ setImmediate(() => {
   const bob = { id: "bob", admin: false };
   const cells = monthCells("2026-12");
   console.log(JSON.stringify({
+    filtered: [[], ["weekly"], ["once"], ["weekly", "once"]].map((off) =>
+      filtered([morning, once], new Set(off)).map((o) => o.event_id || "weekly")),
+    usual: [{}, { types: [] }, { types: ["weekly"] }, { types: ["once"] }, { types: ["weekly", "once"] }].map(hiddenByDefault),
+    groups: (() => {
+      const config = { other: false, groups: [
+        { name: "Natale", entities: ["a"] }, { name: " ", entities: ["b"] }, { name: "Vuoto", entities: [] },
+        { name: "Stufa", entities: ["s"], off: true }, { name: "Natale", entities: ["b"] }, { name: "Doppio", entities: ["a"] },
+      ] };
+      const groups = groupsOf(config);
+      const rows = ["a", "b", "s", "z"].map((entity_id) => ({ ...morning, entity_id }));
+      const left = (...off) => filtered(rows, new Set(off), groups).map((o) => o.entity_id).join("");
+      return [groups.map((g) => [g.name, g.entities.join("")]), hiddenByDefault(config), left("g:Stufa"), left("other"),
+        left("g:Natale"), left("g:Natale", "g:Doppio"), left("weekly")];
+    })(),
     cells: [cells.length, cells[0], cells[cells.length - 1], monthCells("2027-02").length],
     months: [shiftMonth("2026-12", 1), shiftMonth("2026-01", -1)],
     days: [
@@ -86,6 +100,17 @@ def test_logic() -> None:
         {"date": "2026-11-30", "out": True},
         {"date": "2027-01-03", "out": True},
         28,
+    ]
+    assert out["filtered"] == [["weekly", "x"], ["x"], ["weekly"], []]
+    assert out["usual"] == [[], [], ["once"], ["weekly"], []]
+    assert out["groups"] == [
+        [["Natale", "ab"], ["Stufa", "s"], ["Doppio", "a"]],
+        ["g:Stufa", "other"],
+        "abz",
+        "abs",
+        "asz",
+        "sz",
+        "",
     ]
     assert out["months"] == ["2027-01", "2025-12"]
     assert out["days"] == [60, 60, 366, 60, 113, 366]

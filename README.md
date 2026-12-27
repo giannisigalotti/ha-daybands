@@ -209,6 +209,12 @@ opens the card, unless the object already has its own.
   scenes, which have no duration, go only with each other. Who is not an administrator must be allowed on every one of
   them, and the shortest of their limits counts. For objects that always go together, a Home Assistant light or switch
   group works too.
+- **Filters**: two rows of buttons choose what is shown. **Type**: weekly schedules, one-off events. **Groups**: the
+  ones you make in the card's editor, each with a name, an icon and its objects; **Other** gathers what is in no group.
+  A row shows if its type is on and so is at least one of its groups. Filters change only the view: what is hidden
+  still runs. On a narrow card they are behind **Filter**. Every device remembers its own choice, and **Show all**
+  switches everything on. In the editor you also choose what is on when the card opens; changing that default replaces
+  the choice each device had made.
 - **Skip this time** leaves out a single repetition, or an event. Everybody may do it, it shows who did, and it can be
   undone. If it is running, the object is switched off, if Day Bands had switched it on.
 - **Every week** (administrators): when adding, opens the weekly schedule of the chosen object or, with several ticked,
@@ -228,6 +234,21 @@ opens the card, unless the object already has its own.
 | `compact` | Compact rows | `false` |
 | `read_only` | Only shows: nothing can be added or changed. It is not a permission | `false` |
 | `entities` | Show only these objects | all |
+| `types` | Types on when the card opens: `weekly`, `once` | both |
+| `groups` | Groups of filters: `name`, `icon`, `entities`; `off: true` to start switched off | none |
+| `other` | `false` to start with **Other** switched off | `true` |
+
+```yaml
+type: custom:daybands-calendar-card
+groups:
+  - name: Heating
+    icon: mdi:fire
+    entities: [climate.living_room]
+  - name: Christmas
+    icon: mdi:pine-tree
+    entities: [switch.christmas_lights, switch.christmas_tree]
+    off: true
+```
 
 ## Large screens
 From 640 pixels of width on, both cards put two things side by side: the calendar shows month and day (and in two
